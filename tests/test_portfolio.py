@@ -42,7 +42,7 @@ def test_classify():
     us = Resolution("KO", "EQUITY", "Yahoo search")
     assert pos.classify(row(ISIN="US1912161007"), us, set())[0] == pos.STOCK_US
     de = Resolution("SAP.DE", "EQUITY", "Yahoo search")
-    assert pos.classify(row(ISIN="DE0007164600"), de, set())[0] == pos.STOCK_OTHER
+    assert pos.classify(row(ISIN="DE0007164600"), de, set())[0] == pos.STOCK_EU
     etf = Resolution("IWDA.AS", "ETF", "Yahoo search")
     assert pos.classify(row(ISIN="IE00B4L5Y983"), etf, set())[0] == pos.FUND
     assert pos.classify(row(ISIN="", Sector="real_estate"), None, set())[0] == pos.NOT_STOCK

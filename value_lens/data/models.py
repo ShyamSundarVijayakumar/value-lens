@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -28,6 +29,9 @@ ANNUAL_COLUMNS = [
     "goodwill",
     "intangibles",
 ]
+
+
+ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
 
 def fiscal_year(end) -> int:
@@ -63,9 +67,14 @@ class CompanyData:
     splits: pd.Series  # split ratio on each split date (4.0 means 4-for-1)
     first_trade: pd.Timestamp | None
     shares_outstanding: float | None = None  # latest count, split-adjusted
-    sources: dict[str, str] = field(default_factory=dict)  # column -> XBRL tag used
+    sources: dict[str, str] = field(default_factory=dict)  # column -> XBRL tag used (US filers)
     notes: list[str] = field(default_factory=list)
     is_demo: bool = False
+    isin: str | None = None
+    usd_rate: float | None = 1.0  # US dollars per one unit of `currency`, for the size test
+    year_sources: dict[str, str] = field(default_factory=dict)  # fiscal year -> where its figures came from
+    manual_key: str | None = None  # where your typed-in years are saved (ISIN or ticker)
+    year_end_mmdd: str = "12-31"
 
     @property
     def price(self) -> float | None:

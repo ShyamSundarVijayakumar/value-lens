@@ -1,4 +1,7 @@
-"""Annual fundamentals from SEC EDGAR (free, official, US-listed companies).
+"""Annual fundamentals from SEC EDGAR (free, official).
+
+Covers US companies (10-K, US GAAP, dollars) and foreign companies that also
+report to the SEC (20-F, often IFRS and their home currency, e.g. SAP in euros).
 
 SEC asks every client to send a User-Agent with a name and email address and
 to stay under 10 requests per second. We make two requests per company and
@@ -20,7 +23,8 @@ from .models import ANNUAL_COLUMNS, DataError
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 
-ANNUAL_FORMS = {"10-K", "10-K/A", "10-KT", "10-KT/A"}
+ANNUAL_FORMS = {"10-K", "10-K/A", "10-KT", "10-KT/A", "20-F", "20-F/A", "40-F", "40-F/A",
+                "ESEF", "YAHOO", "MANUAL"}  # the last three: other sources converted to the same shape
 
 # XBRL tags tried in order for each field. Companies switch tags over the
 # years (e.g. revenue moved to RevenueFromContractWithCustomer... in 2018),
@@ -69,7 +73,79 @@ INSTANT_TAGS: dict[str, list[str]] = {
     "intangibles": ["IntangibleAssetsNetExcludingGoodwill", "FiniteLivedIntangibleAssetsNet"],
 }
 
-UNITS = {"eps": "USD/shares", "shares": "shares"}  # everything else: "USD"
+# IFRS tags (used by 20-F filers at the SEC and by European ESEF reports).
+IFRS_FLOW_TAGS: dict[str, list[str]] = {
+    "revenue": ["Revenue", "RevenueFromContractsWithCustomers"],
+    "net_income": ["ProfitLossAttributableToOwnersOfParent", "ProfitLoss"],
+    "eps": ["DilutedEarningsLossPerShare", "BasicEarningsLossPerShare"],
+    "shares": ["AdjustedWeightedAverageShares", "WeightedAverageShares"],
+    "op_cash_flow": ["CashFlowsFromUsedInOperatingActivities"],
+    "capex": ["PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
+              "PurchaseOfPropertyPlantAndEquipment"],
+    "dividends_paid": ["DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities",
+                       "DividendsPaidClassifiedAsFinancingActivities", "DividendsPaid"],
+    "buybacks": ["PaymentsToAcquireOrRedeemEntitysShares", "PurchaseOfTreasuryShares"],
+}
+IFRS_INSTANT_TAGS: dict[str, list[str]] = {
+    "current_assets": ["CurrentAssets"],
+    "current_liabilities": ["CurrentLiabilities"],
+    "total_assets": ["Assets"],
+    "total_liabilities": ["Liabilities"],
+    # Strictly non-current borrowings first; the broader tags overstate debt
+    # slightly (the conservative direction).
+    "lt_debt": ["NoncurrentPortionOfNoncurrentBorrowings", "LongtermBorrowings", "NoncurrentFinancialLiabilities"],
+    "equity": ["EquityAttributableToOwnersOfParent", "Equity"],
+    "goodwill": ["Goodwill"],
+    "intangibles": ["IntangibleAssetsOtherThanGoodwill"],
+}
+IFRS_TAGS_USED = {t for tags in (*IFRS_FLOW_TAGS.values(), *IFRS_INSTANT_TAGS.values()) for t in tags}
+
+
+def _units(col: str, currency: str) -> str:
+    return {"eps": f"{currency}/shares", "shares": "shares"}.get(col, currency)
+
+
+def detect_taxonomy(facts: dict) -> str:
+    """us-gaap for US-style filers, ifrs-full for IFRS filers (most 20-F companies)."""
+    tax = facts.get("facts", {})
+    gaap = sum(1 for t in ("NetIncomeLoss", "Revenues", "EarningsPerShareDiluted") if t in tax.get("us-gaap", {}))
+    ifrs = sum(1 for t in ("ProfitLoss", "Revenue", "BasicEarningsLossPerShare") if t in tax.get("ifrs-full", {}))
+    return "ifrs-full" if ifrs > gaap else "us-gaap"
+
+
+def reporting_currency(facts: dict, taxonomy: str) -> str | None:
+    """The currency of the most recent annual profit figure."""
+    tags = ["ProfitLoss", "ProfitLossAttributableToOwnersOfParent"] if taxonomy == "ifrs-full" else ["NetIncomeLoss"]
+    best: tuple[str, str] | None = None  # (filed, currency)
+    for tag in tags:
+        node = facts.get("facts", {}).get(taxonomy, {}).get(tag, {})
+        for unit, rows in node.get("units", {}).items():
+            for r in rows:
+                if r.get("form") in ANNUAL_FORMS and (best is None or r["filed"] > best[0]):
+                    best = (r["filed"], unit)
+    return best[1] if best else None
+
+
+LEGAL_FORMS = {"SE", "AG", "NV", "SA", "AS", "AB", "PUBL", "PLC", "ASA", "OYJ", "SPA", "BV", "KGAA", "INC", "LTD",
+               "LIMITED", "CORP", "CORPORATION", "CO", "SAS", "SCA", "SOCIETE", "EUROPEENNE"}
+
+
+def name_key(name: str) -> str:
+    """'NOVO NORDISK A/S' and 'Novo Nordisk A S' both become 'NOVONORDISK'."""
+    import re
+    import unicodedata
+
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().upper().replace("&", " AND ")
+    plain = re.sub(r"\b([A-Z])\.(?=[A-Z]\.?)", r"\1", plain)  # N.V. -> NV
+    words = [w for w in re.split(r"[^A-Z0-9]+", plain) if w]
+    # Join one-letter runs ("A S" -> "AS") so split legal forms are recognised.
+    joined: list[str] = []
+    for w in words:
+        if len(w) == 1 and joined and len(joined[-1]) <= 2 and joined[-1].isalpha() and joined[-1] not in ("AND",):
+            joined[-1] += w
+        else:
+            joined.append(w)
+    return "".join(w for w in joined if w not in LEGAL_FORMS)
 
 
 def normalize_ticker(ticker: str) -> str:
@@ -119,6 +195,22 @@ class EdgarClient:
             "Check the ticker. This version covers companies that file with the SEC."
         )
 
+    def find_by_name(self, names: list[str]) -> tuple[int, str] | None:
+        """A foreign company that also reports to the SEC, matched on its legal name.
+
+        Only exact matches after removing punctuation and legal-form words
+        (SE, AG, N.V., A/S, ...) count, so an unrelated company can't slip in.
+        """
+        wanted = {name_key(n) for n in names if n}
+        wanted.discard("")
+        if not wanted:
+            return None
+        table = self._get_json(TICKERS_URL, config.TICKER_LIST_MAX_AGE)
+        for row in table.values():
+            if name_key(str(row.get("title", ""))) in wanted:
+                return int(row["cik_str"]), str(row["title"])
+        return None
+
     def company_facts(self, cik: int) -> dict:
         return self._get_json(FACTS_URL.format(cik=cik), config.FACTS_MAX_AGE)
 
@@ -127,8 +219,8 @@ class EdgarClient:
 # Turning the raw "companyfacts" JSON into one row per fiscal year
 # --------------------------------------------------------------------------
 
-def _rows(facts: dict, tag: str, unit: str) -> list[dict]:
-    node = facts.get("facts", {}).get("us-gaap", {}).get(tag)
+def _rows(facts: dict, tag: str, unit: str, taxonomy: str = "us-gaap") -> list[dict]:
+    node = facts.get("facts", {}).get(taxonomy, {}).get(tag)
     if not node:
         return []
     return node.get("units", {}).get(unit, [])
@@ -168,7 +260,8 @@ def _instants(rows: list[dict], year_ends: set[pd.Timestamp]) -> dict[pd.Timesta
     return out
 
 
-def parse_company_facts(facts: dict) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
+def parse_company_facts(facts: dict, taxonomy: str = "us-gaap", currency: str = "USD"
+                        ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, str]]:
     """Return (values, filed_dates, tags_used).
 
     values: one row per fiscal year end, columns = ANNUAL_COLUMNS.
@@ -176,24 +269,25 @@ def parse_company_facts(facts: dict) -> tuple[pd.DataFrame, pd.DataFrame, dict[s
                  per-share numbers for splits that happened later).
     tags_used: the XBRL tag used for each column in the latest year.
     """
+    flow_tags, instant_tags = (IFRS_FLOW_TAGS, IFRS_INSTANT_TAGS) if taxonomy == "ifrs-full" else (FLOW_TAGS, INSTANT_TAGS)
     flows: dict[str, dict[pd.Timestamp, tuple[float, str, str]]] = {}
-    for col, tags in FLOW_TAGS.items():
-        unit = UNITS.get(col, "USD")
+    for col, tags in flow_tags.items():
+        unit = _units(col, currency)
         merged: dict[pd.Timestamp, tuple[float, str, str]] = {}
         for tag in tags:
-            for end, r in _annual_flows(_rows(facts, tag, unit)).items():
+            for end, r in _annual_flows(_rows(facts, tag, unit, taxonomy)).items():
                 merged.setdefault(end, (float(r["val"]), r["filed"], tag))
         flows[col] = merged
 
     year_ends = set(flows["net_income"]) | set(flows["revenue"]) | set(flows["eps"])
     if not year_ends:
-        raise DataError("No annual (10-K) figures found for this company in SEC EDGAR.")
+        raise DataError("No annual report figures found for this company.")
 
     instants: dict[str, dict[pd.Timestamp, tuple[float, str, str]]] = {}
-    for col, tags in INSTANT_TAGS.items():
+    for col, tags in instant_tags.items():
         merged = {}
         for tag in tags:
-            for end, r in _instants(_rows(facts, tag, "USD"), year_ends).items():
+            for end, r in _instants(_rows(facts, tag, currency, taxonomy), year_ends).items():
                 merged.setdefault(end, (float(r["val"]), r["filed"], tag))
         instants[col] = merged
 

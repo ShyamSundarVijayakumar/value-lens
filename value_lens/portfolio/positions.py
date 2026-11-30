@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from ..data.models import DataError
+from ..data.models import ISIN_RE, DataError  # ISIN_RE is also used by the portfolio page
 
 COLUMNS = [
     "ISIN", "Security Name", "Last Bought Date", "Current Quantity", "Average Buy Price (EUR)",
@@ -35,11 +35,11 @@ NOT_STOCK_SECTORS = {
     "crypto": "Crypto",
 }
 
-ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 
 # Kinds of row
-STOCK_US = "stock_us"  # analysed with SEC data
-STOCK_OTHER = "stock_other"  # needs Europe support (planned)
+STOCK_US = "stock_us"  # analysed by ticker, with SEC 10-K data
+STOCK_EU = "stock_eu"  # analysed by ISIN, with European annual reports
+ANALYSABLE = (STOCK_US, STOCK_EU)
 FUND = "fund"
 NOT_STOCK = "not_stock"
 UNRESOLVED = "unresolved"
@@ -112,7 +112,7 @@ def classify(row: pd.Series, res: Resolution | None, demo_tickers: set[str]) -> 
         return NOT_STOCK, f"{qt.title()}: Graham's stock tests don't apply"
     if res.ticker.upper() in demo_tickers or isin.startswith("US"):
         return STOCK_US, ""
-    return STOCK_OTHER, "Non-US company: analysis comes with Europe support (next version)"
+    return STOCK_EU, ""
 
 
 def add_money_columns(df: pd.DataFrame) -> pd.DataFrame:

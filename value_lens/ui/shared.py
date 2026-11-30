@@ -79,7 +79,7 @@ def load(ticker: str, demo: bool, user_agent: str):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def summarize(ticker: str, demo: bool, user_agent: str, min_revenue: float) -> dict:
-    """Score and verdict for one ticker, for the portfolio table."""
+    """Score and verdict for one ticker or ISIN, for the portfolio table."""
     try:
         cd = load(ticker, demo, user_agent)
     except DataError as exc:

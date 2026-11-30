@@ -73,8 +73,9 @@ def _build(df: pd.DataFrame, demo: bool, settings) -> pd.DataFrame:
     if not demo:
         box.html(ui.loading(
             f"Checking {len(df)} holdings",
-            "Finding each ISIN's ticker, then reading SEC filings and Yahoo prices for every US stock. "
-            "The first run can take a minute; after that it comes from the local cache."))
+            "Finding each ISIN's ticker, then reading annual reports (SEC, EU filings database) and Yahoo prices. "
+            "The first run can take a few minutes with many European holdings; after that it comes from the "
+            "local cache."))
     for i, r in df.iterrows():
         if not demo:
             progress.progress(i / max(len(df), 1), text=f"{i + 1} of {len(df)}: {r['Security Name']}")
@@ -83,14 +84,18 @@ def _build(df: pd.DataFrame, demo: bool, settings) -> pd.DataFrame:
             res = resolver.resolve(r["ISIN"], demo=demo)
         kind, reason = pos.classify(r, res, demo_set)
         summary = None
-        if kind == pos.STOCK_US:
-            summary = summarize(res.ticker, demo, settings.user_agent, settings.min_revenue)
+        identifier = None
+        if kind in pos.ANALYSABLE:
+            # US stocks by ticker; European ones by ISIN (their annual reports are found by ISIN).
+            identifier = res.ticker if kind == pos.STOCK_US else r["ISIN"]
+            summary = summarize(identifier, demo, settings.user_agent, settings.min_revenue)
             if summary.get("error"):
                 kind, reason = pos.UNRESOLVED, summary["error"]
         rows.append({
             "kind": kind,
             "reason": reason,
             "ticker": res.ticker if res else None,
+            "identifier": identifier,
             "ticker_source": res.source if res else "",
             "score": f"{summary['score']} of {summary['total']}" if summary and not summary.get("error") else "",
             "short_history": bool(summary and not summary.get("error") and summary["short_history"]),
@@ -208,8 +213,8 @@ def render() -> None:
     picked = event.selection.rows if event and event.selection else []
     if picked:
         row = table.iloc[picked[0]]
-        if row["kind"] == pos.STOCK_US and row["ticker"]:
-            ss["open_ticker"] = (row["ticker"], demo)
+        if row["kind"] in pos.ANALYSABLE and row["identifier"]:
+            ss["open_ticker"] = (row["identifier"], demo)
             ss["from_portfolio"] = True
             ss["pf_nonce"] += 1  # a fresh table next time, with nothing selected
             st.switch_page(ANALYSIS)

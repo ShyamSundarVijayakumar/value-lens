@@ -3,8 +3,8 @@
 ![tests](https://github.com/ShyamSundarVijayakumar/value-lens/actions/workflows/tests.yml/badge.svg)
 
 Is a stock undervalued, fairly valued or overvalued? Value Lens answers with Benjamin Graham's tests from
-*The Intelligent Investor* (revised 1973 edition), applied to today's numbers, and runs it across your whole
-portfolio. Everything runs on your own computer: no account, no tracking, no analytics.
+*The Intelligent Investor* (revised 1973 edition), applied to today's numbers for US and European companies,
+and runs it across your whole portfolio. Everything runs on your own computer: no account, no tracking, no analytics.
 
 ![Scorecard for a fictional demo company](docs/screenshot-scorecard.png)
 
@@ -20,12 +20,17 @@ portfolio. Everything runs on your own computer: no account, no tracking, no ana
   says so on the card.
 - **Margin of safety**, the Chapter 11 growth formula, the net-net test and a recent-IPO flag (Chapter 6).
 - **Charts** of EPS, P/E history, revenue and free cash flow, debt, current ratio, dividends and price.
+- **US and European stocks.** US companies by ticker; European ones by ISIN, in their own currency (€, £,
+  DKK, SEK, CHF, ...).
+- **Add older years yourself** from a company's annual report when the free sources stop short; your
+  entries are saved locally and take priority.
 
 **My portfolio**
 - Reads your `Consolidated_Portfolio_Positions.csv` (read only, never copied into this project).
 - Shows every holding with its value, gain, Graham score and verdict, plus value by verdict and by sector.
 - Select a row to open that company's full analysis.
-- Real estate, bonds, funds and anything without an ISIN are listed but not scored, with the reason shown.
+- US and European stocks are scored; real estate, bonds, funds and anything without an ISIN are listed but
+  not scored, with the reason shown.
 
 ![Portfolio page with a fictional demo portfolio](docs/screenshot-portfolio.png)
 
@@ -49,7 +54,8 @@ cp .env.example .env        # Windows: copy .env.example .env
 streamlit run app.py
 ```
 
-The app opens at http://localhost:8501. Try `KO`, `JNJ` or `MSFT`, or switch on demo mode.
+The app opens at http://localhost:8501. Try `KO`, `JNJ` or `MSFT`, a European ISIN such as
+`DK0062498333` (Novo Nordisk), or switch on demo mode.
 
 Run the tests with `pytest`.
 
@@ -70,14 +76,22 @@ Your corrections are saved in `data/isin_tickers.csv`, which Git ignores.
 | Data | Source | Notes |
 |---|---|---|
 | Annual financial statements | [SEC EDGAR XBRL API](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) | Free and official. SEC asks for a name and email in each request. History starts around 2009. |
-| Prices, dividends, splits, ISIN search | Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance) | Unofficial. Yahoo's data is for personal use, so each user downloads it on their own machine. |
+| European annual reports (ESEF) | [filings.xbrl.org](https://filings.xbrl.org) | Free. Official digital reports from EU/EEA-listed companies, from about 2020. |
+| ISIN to company ID (LEI) | [GLEIF](https://www.gleif.org) | Free, official. Used to find a company's EU reports. |
+| Prices, dividends, splits, ISIN search, recent statements | Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance) | Unofficial. Yahoo's data is for personal use, so each user downloads it on their own machine. |
+
+For each year and figure the app uses, in order: your own entries, SEC filings, EU annual reports, then
+Yahoo. The Data tab shows where each year came from.
 
 Downloaded data is cached in `.cache/` (ignored by Git) and never committed.
 
 ## Limits
 
-- Full analysis covers US companies that file 10-Ks with the SEC. Non-US holdings are listed as
-  "Non-US company" until Europe support arrives.
+- European history is short in free data: about 5-7 years from EU reports (more for companies that also
+  report to the SEC, such as SAP or Novo Nordisk), and 4-5 years from Yahoo for Swiss and UK companies.
+  Add older years by hand for the full 10-year tests.
+- When a company reports in a different currency from its share price, figures are converted at today's
+  exchange rate, so older years are approximate.
 - The Graham Number is strict: many good modern companies come out as overvalued by it.
 - Banks and insurers don't report current assets, so the financial-condition test shows "Can't judge".
 - XBRL tags vary between companies. The Data tab lists which tag fed each figure; check anything surprising
@@ -85,9 +99,8 @@ Downloaded data is cached in `.cache/` (ignored by Git) and never committed.
 
 ## Roadmap
 
-1. Europe: prices and dividends from yfinance, ESEF filings, manual entry for older years
-2. Market valuation page: CAPE against each market's own history
-3. India real estate: inflation-adjusted return calculator using CPI-IW
+1. Market valuation page: CAPE against each market's own history
+2. India real estate: inflation-adjusted return calculator using CPI-IW
 
 ## Licence
 

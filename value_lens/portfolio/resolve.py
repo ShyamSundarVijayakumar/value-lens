@@ -18,18 +18,21 @@ from ..cache import DiskCache
 from ..data.demo import DEMO_ISINS
 from .positions import Resolution
 
-OVERRIDES_FILE = config.DATA_DIR / "isin_tickers.csv"
+def overrides_file() -> Path:
+    return config.DATA_DIR / "isin_tickers.csv"
 SEARCH_MAX_AGE = 30 * 24 * 3600
 
 
-def read_overrides(path: Path = OVERRIDES_FILE) -> dict[str, str]:
+def read_overrides(path: Path | None = None) -> dict[str, str]:
+    path = path or overrides_file()
     if not path.exists():
         return {}
     df = pd.read_csv(path, dtype=str).fillna("")
     return {r["ISIN"].strip().upper(): r["Ticker"].strip().upper() for _, r in df.iterrows() if r["Ticker"].strip()}
 
 
-def write_overrides(mapping: dict[str, str], path: Path = OVERRIDES_FILE) -> None:
+def write_overrides(mapping: dict[str, str], path: Path | None = None) -> None:
+    path = path or overrides_file()
     path.parent.mkdir(parents=True, exist_ok=True)
     rows = sorted((k, v) for k, v in mapping.items() if v)
     pd.DataFrame(rows, columns=["ISIN", "Ticker"]).to_csv(path, index=False)
@@ -56,10 +59,10 @@ def yahoo_search(isin: str) -> list[dict]:
 
 
 class Resolver:
-    def __init__(self, cache: DiskCache | None = None, overrides: dict[str, str] | None = None, search=yahoo_search):
+    def __init__(self, cache: DiskCache | None = None, overrides: dict[str, str] | None = None, search=None):
         self.cache = cache or DiskCache(config.CACHE_DIR)
         self.overrides = read_overrides() if overrides is None else overrides
-        self.search = search
+        self.search = search or (lambda isin: yahoo_search(isin))
 
     def resolve(self, isin: str, demo: bool = False) -> Resolution:
         isin = isin.strip().upper()
