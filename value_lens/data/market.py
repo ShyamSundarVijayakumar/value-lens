@@ -22,6 +22,8 @@ class MarketData:
     splits: pd.Series
     name: str | None
     currency: str | None
+    financial_currency: str | None = None  # currency of the company's accounts
+    statements: dict | None = None  # Yahoo annual statements, for non-US companies
 
 
 def _series_to_json(s: pd.Series) -> dict[str, float]:
@@ -36,11 +38,11 @@ def _series_from_json(d: dict[str, float]) -> pd.Series:
     return s.sort_index()
 
 
-def fetch_market(ticker: str, cache: DiskCache) -> MarketData:
-    key = f"yahoo:{ticker}"
+def fetch_market(ticker: str, cache: DiskCache, statements: bool = False) -> MarketData:
+    key = f"yahoo:{ticker}" + (":with-statements" if statements else "")
     cached = cache.get(key, config.MARKET_MAX_AGE)
     if cached is None:
-        cached = _download(ticker)
+        cached = _download(ticker, statements)
         cache.set(key, cached)
     return MarketData(
         prices=_series_from_json(cached["prices"]),
@@ -48,10 +50,49 @@ def fetch_market(ticker: str, cache: DiskCache) -> MarketData:
         splits=_series_from_json(cached["splits"]),
         name=cached.get("name"),
         currency=cached.get("currency"),
+        financial_currency=cached.get("financial_currency"),
+        statements=cached.get("statements"),
     )
 
 
-def _download(ticker: str) -> dict:
+def fetch_fx(base: str, quote: str, cache: DiskCache) -> float | None:
+    """How many units of `quote` one unit of `base` buys (latest close), or None."""
+    if base == quote:
+        return 1.0
+    key = f"fx:{base}{quote}"
+    hit = cache.get(key, 24 * 3600)
+    if hit is None:
+        try:
+            import yfinance as yf
+
+            h = yf.Ticker(f"{base}{quote}=X").history(period="10d")
+            closes = h["Close"].dropna() if h is not None and not h.empty else []
+            hit = {"rate": float(closes.iloc[-1]) if len(closes) else None}
+        except Exception:
+            return None  # not cached: try again next time
+        cache.set(key, hit)
+    return hit.get("rate")
+
+
+def _statements_to_json(t) -> dict:
+    out = {}
+    for name in ("income_stmt", "balance_sheet", "cashflow"):
+        try:
+            df = getattr(t, name)
+        except Exception:
+            continue
+        if df is None or df.empty:
+            continue
+        out[name] = {
+            pd.Timestamp(col).strftime("%Y-%m-%d"): {
+                str(row): (None if pd.isna(v) else float(v)) for row, v in df[col].items()
+            }
+            for col in df.columns
+        }
+    return out
+
+
+def _download(ticker: str, statements: bool = False) -> dict:
     try:
         import yfinance as yf
     except ImportError as exc:  # pragma: no cover
@@ -76,11 +117,12 @@ def _download(ticker: str) -> dict:
     dividends = hist["Dividends"] if "Dividends" in hist else pd.Series(dtype="float64")
     splits = hist["Stock Splits"] if "Stock Splits" in hist else pd.Series(dtype="float64")
 
-    name = currency = None
+    name = currency = financial_currency = None
     try:
         info = t.get_info()
         name = info.get("longName") or info.get("shortName")
         currency = info.get("currency")
+        financial_currency = info.get("financialCurrency")
     except Exception:
         pass  # name and currency are nice-to-have
 
@@ -90,4 +132,6 @@ def _download(ticker: str) -> dict:
         "splits": _series_to_json(splits[splits > 0]),
         "name": name,
         "currency": currency,
+        "financial_currency": financial_currency,
+        "statements": _statements_to_json(t) if statements else None,
     }

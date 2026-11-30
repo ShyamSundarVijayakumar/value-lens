@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from html import escape
 
-from ..analysis.graham import FAIL, INFO, NA, PASS, Analysis, Check, money
+from ..analysis.graham import FAIL, INFO, NA, PASS, Analysis, Check
+from ..currency import amount, money
 from ..analysis.verdict import Verdict
 from ..data.models import CompanyData
 from . import theme as t
@@ -38,13 +39,14 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 }}
 
 .gl-muted {{ color: color-mix(in srgb, currentColor 68%, transparent); }}
-.gl-hero {{ display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap;
+/* Name on the left (wraps onto more lines if long), price always on the right. */
+.gl-hero {{ display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 28px;
   padding-bottom: 22px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); margin-bottom: 22px; }}
 .gl-name {{ font-family: {t.FONT_SERIF}; font-size: clamp(2.3rem, 4.4vw, 3.6rem); line-height: 1.02; margin: 0;
   font-weight: 400; color: inherit; }}
 .gl-meta {{ color: color-mix(in srgb, currentColor 68%, transparent); font-size: 0.98rem; margin-top: 10px; }}
 .gl-meta b {{ color: var(--text-color, inherit); font-weight: 600; }}
-.gl-price {{ text-align: right; }}
+.gl-price {{ text-align: right; white-space: nowrap; }}
 .gl-price .num {{ font-family: {t.FONT_SERIF}; font-size: 3rem; line-height: 1; font-variant-numeric: tabular-nums; }}
 .gl-price .sub {{ color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.9rem; margin-top: 6px; }}
 
@@ -172,6 +174,7 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 @media (max-width: 720px) {{
   .block-container {{ padding-top: 4rem; }}
   .gl-tiles, .gl-tiles.cols-4 {{ grid-template-columns: repeat(2, 1fr); }}
+  .gl-hero {{ grid-template-columns: 1fr; gap: 14px; }}
   .gl-price {{ text-align: left; }}
   .gl-score .big {{ font-size: 4rem; }}
   .gl-skeleton {{ grid-template-columns: 1fr; }}
@@ -185,16 +188,23 @@ def _e(x) -> str:
 
 
 def hero(cd: CompanyData) -> str:
-    latest_fy = cd.annual.index.max()
-    fy_text = f"fiscal year ending {latest_fy:%b %Y}" if latest_fy is not None else "no annual data"
-    price = f"${cd.price:,.2f}" if cd.price is not None else "n/a"
+    latest_fy = cd.annual.index.max() if len(cd.annual) else None
+    fy_text = (f", latest annual report for the fiscal year ending {latest_fy:%b %Y}" if latest_fy is not None
+               else ", no annual figures yet")
+    price = amount(cd.price, cd.currency) if cd.price is not None else "n/a"
     date = f"Close on {cd.price_date:%d %b %Y}" if cd.price_date is not None else ""
-    source = "Fictional demo data" if cd.is_demo else "SEC EDGAR filings and Yahoo Finance prices"
+    if cd.is_demo:
+        source = "Fictional demo data"
+    elif cd.isin and not cd.isin.startswith("US"):
+        source = "company annual reports and Yahoo Finance prices"
+    else:
+        source = "SEC EDGAR filings and Yahoo Finance prices"
+    isin_text = f" (ISIN {cd.isin})" if cd.isin else ""
     return f"""
 <div class="gl-hero">
   <div>
     <h1 class="gl-name">{_e(cd.name)}</h1>
-    <div class="gl-meta"><b>{_e(cd.ticker)}</b>, latest annual report for the {_e(fy_text)}. Source: {_e(source)}.</div>
+    <div class="gl-meta"><b>{_e(cd.ticker)}</b>{_e(isin_text)}{_e(fy_text)}. Source: {_e(source)}.</div>
   </div>
   <div class="gl-price"><div class="num">{_e(price)}</div><div class="sub">{_e(date)}</div></div>
 </div>"""
@@ -231,7 +241,7 @@ def score_panel(a: Analysis) -> str:
 </div>"""
 
 
-def margin_panel(a: Analysis, vd: Verdict | None = None) -> str:
+def margin_panel(a: Analysis, vd: Verdict | None = None, cur: str = "USD") -> str:
     v = a.valuation
     pill = verdict_pill(vd) if vd else ""
     if v.price is None or v.graham_number is None:
@@ -277,7 +287,7 @@ def margin_panel(a: Analysis, vd: Verdict | None = None) -> str:
         '<div class="gl-rail"></div>',
         f'<div class="gl-gap {cls}" style="left:{left:.2f}%;width:{width:.2f}%"></div>',
         f'<div class="gl-mark" style="left:{p_price:.2f}%"></div>',
-        f'<div class="gl-label above{edge(p_price)}" style="left:{p_price:.2f}%"><b>${v.price:,.2f}</b>Price</div>',
+        f'<div class="gl-label above{edge(p_price)}" style="left:{p_price:.2f}%"><b>{_e(amount(v.price, cur))}</b>Price</div>',
     ]
     first_row: list[float] = []  # label positions already used on the first row
     for name, val, color in sorted(marks, key=lambda m: m[1]):
@@ -288,7 +298,7 @@ def margin_panel(a: Analysis, vd: Verdict | None = None) -> str:
             row = "row1"
             first_row.append(p)
         parts.append(f'<div class="gl-mark {color}" style="left:{p:.2f}%"></div>')
-        parts.append(f'<div class="gl-label {row}{edge(p)}" style="left:{p:.2f}%"><b>${val:,.2f}</b>{_e(name)}</div>')
+        parts.append(f'<div class="gl-label {row}{edge(p)}" style="left:{p:.2f}%"><b>{_e(amount(val, cur))}</b>{_e(name)}</div>')
 
     return f"""
 <div class="gl-panel">
@@ -369,8 +379,8 @@ def fmt_x(x: float | None, digits: int = 1, suffix: str = "") -> str:
     return "n/a" if x is None else f"{x:.{digits}f}{suffix}"
 
 
-def fmt_usd(x: float | None) -> str:
-    return "n/a" if x is None else f"${x:,.2f}"
+def fmt_money(x: float | None, cur: str = "USD") -> str:
+    return amount(x, cur)
 
 
 EMPTY_STATE = """
@@ -396,4 +406,4 @@ check anything important against the company's own filings. Fundamentals from SE
 from Yahoo Finance via yfinance, for personal use.</div>"""
 
 __all__ = ["CSS", "hero", "callouts", "score_panel", "margin_panel", "card_grid", "section", "tiles",
-           "fmt_x", "fmt_usd", "money", "EMPTY_STATE", "PORTFOLIO_EMPTY", "FOOTER", "page_header", "verdict_pill"]
+           "fmt_x", "fmt_money", "money", "EMPTY_STATE", "PORTFOLIO_EMPTY", "FOOTER", "page_header", "verdict_pill"]

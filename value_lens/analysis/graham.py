@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 import pandas as pd
 
 from .. import config
+from ..currency import money
 from ..data.models import CompanyData, fiscal_labels, fiscal_year
 
 PASS, FAIL, NA, INFO = "pass", "fail", "na", "info"
@@ -80,20 +81,6 @@ class Analysis:
 
 # ---------------------------------------------------------------- helpers
 
-def money(x: float | None) -> str:
-    if x is None or (isinstance(x, float) and math.isnan(x)):
-        return "n/a"
-    sign = "-" if x < 0 else ""
-    x = abs(x)
-    if x >= 1e12:
-        return f"{sign}${x / 1e12:.2f} T"
-    if x >= 1e9:
-        return f"{sign}${x / 1e9:.2f} B"
-    if x >= 1e6:
-        return f"{sign}${x / 1e6:.0f} M"
-    return f"{sign}${x:,.2f}"
-
-
 def _num(x) -> float | None:
     if x is None:
         return None
@@ -155,8 +142,8 @@ def analyze(cd: CompanyData, min_revenue: float = config.DEFAULT_MIN_REVENUE_USD
         v.graham_number = math.sqrt(22.5 * v.eps_avg3 * v.bvps)
 
     checks = [
-        _check_size(latest, fy, min_revenue),
-        _check_financial_condition(latest, fy),
+        _check_size(latest, fy, min_revenue, cd.currency, cd.usd_rate),
+        _check_financial_condition(latest, fy, cd.currency),
         _check_earnings_stability(eps),
         _check_dividend_record(cd, today),
         _check_earnings_growth(eps, v),
@@ -193,21 +180,33 @@ def analyze(cd: CompanyData, min_revenue: float = config.DEFAULT_MIN_REVENUE_USD
 
 # ---------------------------------------------------------------- the seven tests (Ch. 14)
 
-def _check_size(latest: pd.Series, fy: int | None, min_revenue: float) -> Check:
+def _check_size(latest: pd.Series, fy: int | None, min_revenue: float, cur: str = "USD",
+                usd_rate: float | None = 1.0) -> Check:
+    """min_revenue is in US dollars; other currencies are converted at today's rate."""
     rev = _num(latest.get("revenue"))
-    rule = f"Annual sales of at least {money(min_revenue)} (Graham's $100 M in 1971 dollars, adjusted)"
+    if cur == "USD":
+        rule = f"Annual sales of at least {money(min_revenue)} (Graham's $100 M in 1971 dollars, adjusted)"
+        threshold = min_revenue
+    elif usd_rate:
+        threshold = min_revenue / usd_rate
+        rule = (f"Annual sales of at least {money(threshold, cur)}, about {money(min_revenue)} "
+                "(Graham's $100 M in 1971 dollars, adjusted)")
+    else:
+        return Check("size", "Adequate size", "Ch. 14", "Annual sales above Graham's size limit",
+                     f"{money(rev, cur)} revenue", NA,
+                     "No exchange rate was available to compare with Graham's dollar limit. Try Refresh later.")
     if rev is None:
         return Check("size", "Adequate size", "Ch. 14", rule, "Revenue not found in the filings", NA,
                      "Can't judge size without revenue. Check the income statement in the latest 10-K.")
-    ok = rev >= min_revenue
+    ok = rev >= threshold
     return Check(
-        "size", "Adequate size", "Ch. 14", rule, f"{money(rev)} revenue in FY{fy}", PASS if ok else FAIL,
+        "size", "Adequate size", "Ch. 14", rule, f"{money(rev, cur)} revenue in FY{fy}", PASS if ok else FAIL,
         "Big enough to absorb a bad year or two." if ok
         else "Smaller than Graham's cut-off. Small companies tend to swing harder in downturns.",
     )
 
 
-def _check_financial_condition(latest: pd.Series, fy: int | None) -> Check:
+def _check_financial_condition(latest: pd.Series, fy: int | None, cur: str = "USD") -> Check:
     title, src = "Strong financial condition", "Ch. 14"
     rule = "Current assets at least 2x current liabilities, and long-term debt no more than net current assets"
     ca, cl, debt = _num(latest.get("current_assets")), _num(latest.get("current_liabilities")), _num(latest.get("lt_debt"))
@@ -223,7 +222,7 @@ def _check_financial_condition(latest: pd.Series, fy: int | None) -> Check:
         debt_text = "debt not found"
     else:
         debt_ok = debt <= nca
-        debt_text = f"long-term debt {money(debt)} vs net current assets {money(nca)}"
+        debt_text = f"long-term debt {money(debt, cur)} vs net current assets {money(nca, cur)}"
     ok = ratio >= 2 and debt_ok
     if ok:
         meaning = "Plenty of short-term assets to cover bills, and debt that working capital alone could repay."

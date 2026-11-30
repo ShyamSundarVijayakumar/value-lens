@@ -14,13 +14,14 @@ from .models import ANNUAL_COLUMNS, CompanyData
 DEMO_TICKERS = {
     "DEMO": "Harbor Mill Industries (fictional)",
     "NEWCO": "Lumen Grid Robotics (fictional)",
+    "NWM": "Nordwerk Maschinenbau (fictional, EUR)",
 }
 
 # Fictional ISINs used by samples/demo_portfolio.csv. "ZZ" is not a real country code.
 DEMO_ISINS = {
     "ZZDEMO000001": ("DEMO", "EQUITY"),
     "ZZNEWCO00002": ("NEWCO", "EQUITY"),
-    "ZZEURO000003": ("NWM.DE", "EQUITY"),
+    "ZZEURO000003": ("NWM", "EQUITY"),
     "ZZETF0000006": ("WEQ.DE", "ETF"),
 }
 
@@ -142,5 +143,50 @@ def _lumen_grid() -> CompanyData:
     )
 
 
+def _nordwerk() -> CompanyData:
+    """A European company in euros with six years of filings, as free EU data typically gives."""
+    years = range(2020, 2026)
+    eps = [3.10, 3.65, 4.05, 3.80, 4.40, 4.85]
+    revenue = [2.41, 2.72, 3.05, 3.11, 3.36, 3.58]
+    rows = {}
+    for i, y in enumerate(years):
+        sh = 64e6
+        rev = revenue[i] * 1e9
+        ca = rev * 0.52
+        cl = ca / 2.15
+        equity = sh * (31 + 2.2 * i)
+        rows[y] = {
+            "revenue": rev, "net_income": eps[i] * sh, "eps": eps[i], "shares": sh,
+            "op_cash_flow": eps[i] * sh * 1.25, "capex": rev * 0.05, "dividends_paid": eps[i] * sh * 0.4,
+            "buybacks": 0.0, "current_assets": ca, "current_liabilities": cl, "total_assets": equity * 1.8,
+            "total_liabilities": equity * 0.8, "lt_debt": (ca - cl) * 0.55, "equity": equity,
+            "goodwill": equity * 0.1, "intangibles": equity * 0.04,
+        }
+    annual = _annual(rows)
+    prices = _price_path("2004-06-01", TODAY, 18.0, 68.15, 0.012, seed=21)
+    pay_dates = pd.date_range("2005-05-20", TODAY, freq="12MS") + pd.Timedelta(days=19)
+    dividends = pd.Series(np.round(np.linspace(0.45, 1.95, len(pay_dates)), 2), index=pay_dates)
+    return CompanyData(
+        ticker="NWM",
+        name=DEMO_TICKERS["NWM"],
+        currency="EUR",
+        annual=annual,
+        prices=prices,
+        dividends=dividends,
+        splits=pd.Series(dtype="float64"),
+        first_trade=prices.index[0],
+        shares_outstanding=64e6,
+        sources={c: "demo data" for c in ANNUAL_COLUMNS},
+        notes=["Fictional sample data for trying the app. It describes no real company.",
+               "Free digital filings only go back a few years for European companies. "
+               "You can add older years from the annual report in the Data tab."],
+        is_demo=True,
+        isin="ZZEURO000003",
+        usd_rate=1.08,
+        year_sources={str(y): "EU annual report (ESEF)" for y in years},
+    )
+
+
 def load_demo(ticker: str) -> CompanyData:
-    return _lumen_grid() if ticker.upper() == "NEWCO" else _harbor_mill()
+    t = ticker.upper()
+    return _lumen_grid() if t == "NEWCO" else _nordwerk() if t == "NWM" else _harbor_mill()

@@ -7,6 +7,7 @@ import math
 import pandas as pd
 import plotly.graph_objects as go
 
+from ..currency import symbol
 from ..data.models import fiscal_labels
 from . import theme as t
 
@@ -55,7 +56,8 @@ def _hline(fig: go.Figure, y: float, label: str, dash: str = "dash", color: str 
                   annotation_position="top left")
 
 
-def eps_chart(annual: pd.DataFrame) -> go.Figure:
+def eps_chart(annual: pd.DataFrame, cur: str = "USD") -> go.Figure:
+    sym = symbol(cur)
     eps = annual["eps"].dropna()
     title = "Earnings per share by fiscal year"
     if eps.empty:
@@ -65,20 +67,22 @@ def eps_chart(annual: pd.DataFrame) -> go.Figure:
     pos = eps.where(eps > 0)
     neg = eps.where(eps <= 0)
     fig.add_bar(x=years, y=pos, name="Profit year", marker_color=t.SERIES_1,
-                hovertemplate="FY%{x}: $%{y:.2f} per share<extra></extra>")
+                hovertemplate="FY%{x}: " + sym + "%{y:.2f} per share<extra></extra>")
     if neg.notna().any():
         fig.add_bar(x=years, y=neg, name="Loss year", marker_color=t.CRITICAL,
-                    hovertemplate="FY%{x}: loss of $%{y:.2f} per share<extra></extra>")
+                    hovertemplate="FY%{x}: loss of " + sym + "%{y:.2f} per share<extra></extra>")
     if len(eps) >= 3:
         avg = eps.rolling(3).mean()
         fig.add_scatter(x=years, y=avg, name="3-year average", mode="lines", line=dict(color=t.SERIES_2, width=2),
-                        hovertemplate="3-year average to FY%{x}: $%{y:.2f}<extra></extra>")
+                        hovertemplate="3-year average to FY%{x}: " + sym + "%{y:.2f}<extra></extra>")
     fig.update_layout(barmode="overlay")
     fig.update_xaxes(type="category")
-    return _style(fig, title, y_title="USD per share")
+    return _style(fig, title, y_title=f"{cur} per share")
 
 
-def pe_chart(history: pd.DataFrame, current_pe: float | None, price_date: pd.Timestamp | None) -> go.Figure:
+def pe_chart(history: pd.DataFrame, current_pe: float | None, price_date: pd.Timestamp | None,
+             cur: str = "USD") -> go.Figure:
+    sym = symbol(cur)
     title = "P/E at each fiscal year end"
     h = history.dropna(subset=["pe"]) if not history.empty else history
     if h.empty:
@@ -88,7 +92,7 @@ def pe_chart(history: pd.DataFrame, current_pe: float | None, price_date: pd.Tim
     fig.add_scatter(x=x, y=h["pe"], mode="lines+markers", name="P/E", line=dict(color=t.SERIES_1, width=2),
                     marker=dict(size=8, color=t.SERIES_1, line=dict(width=0)),
                     customdata=h[["price", "eps"]].values,
-                    hovertemplate="%{x|%b %Y}: P/E %{y:.1f}<br>Price $%{customdata[0]:.2f} / EPS $%{customdata[1]:.2f}<extra></extra>")
+                    hovertemplate="%{x|%b %Y}: P/E %{y:.1f}<br>Price " + sym + "%{customdata[0]:.2f} / EPS " + sym + "%{customdata[1]:.2f}<extra></extra>")
     if current_pe and price_date is not None:
         fig.add_scatter(x=[price_date.strftime("%Y-%m-%d")], y=[current_pe], mode="markers+text", name="Today",
                         marker=dict(size=12, color=t.ACCENT, line=dict(width=0)),
@@ -102,7 +106,8 @@ def pe_chart(history: pd.DataFrame, current_pe: float | None, price_date: pd.Tim
     return _style(fig, title, y_title="Price / earnings", legend=False)
 
 
-def revenue_fcf_chart(annual: pd.DataFrame) -> go.Figure:
+def revenue_fcf_chart(annual: pd.DataFrame, cur: str = "USD") -> go.Figure:
+    sym = symbol(cur)
     title = "Revenue and free cash flow"
     rev = annual["revenue"]
     fcf = annual["op_cash_flow"] - annual["capex"].fillna(0)
@@ -111,15 +116,16 @@ def revenue_fcf_chart(annual: pd.DataFrame) -> go.Figure:
     years = fiscal_labels(annual.index)
     fig = go.Figure()
     fig.add_bar(x=years, y=rev / 1e9, name="Revenue", marker_color=t.SERIES_1,
-                hovertemplate="FY%{x} revenue: $%{y:.2f} B<extra></extra>")
+                hovertemplate="FY%{x} revenue: " + sym + "%{y:.2f} B<extra></extra>")
     fig.add_bar(x=years, y=fcf / 1e9, name="Free cash flow (operating cash flow minus capex)", marker_color=t.SERIES_2,
-                hovertemplate="FY%{x} free cash flow: $%{y:.2f} B<extra></extra>")
+                hovertemplate="FY%{x} free cash flow: " + sym + "%{y:.2f} B<extra></extra>")
     fig.update_layout(barmode="group")
     fig.update_xaxes(type="category")
-    return _style(fig, title, y_title="USD billions")
+    return _style(fig, title, y_title=f"{cur} billions")
 
 
-def debt_chart(annual: pd.DataFrame) -> go.Figure:
+def debt_chart(annual: pd.DataFrame, cur: str = "USD") -> go.Figure:
+    sym = symbol(cur)
     title = "Long-term debt against net current assets"
     nca = annual["current_assets"] - annual["current_liabilities"]
     debt = annual["lt_debt"]
@@ -128,12 +134,12 @@ def debt_chart(annual: pd.DataFrame) -> go.Figure:
     years = fiscal_labels(annual.index)
     fig = go.Figure()
     fig.add_bar(x=years, y=nca / 1e9, name="Net current assets", marker_color=t.SERIES_1,
-                hovertemplate="FY%{x} net current assets: $%{y:.2f} B<extra></extra>")
+                hovertemplate="FY%{x} net current assets: " + sym + "%{y:.2f} B<extra></extra>")
     fig.add_bar(x=years, y=debt / 1e9, name="Long-term debt", marker_color=t.SERIES_2,
-                hovertemplate="FY%{x} long-term debt: $%{y:.2f} B<extra></extra>")
+                hovertemplate="FY%{x} long-term debt: " + sym + "%{y:.2f} B<extra></extra>")
     fig.update_layout(barmode="group")
     fig.update_xaxes(type="category")
-    return _style(fig, title, y_title="USD billions")
+    return _style(fig, title, y_title=f"{cur} billions")
 
 
 def current_ratio_chart(annual: pd.DataFrame) -> go.Figure:
@@ -152,7 +158,8 @@ def current_ratio_chart(annual: pd.DataFrame) -> go.Figure:
     return _style(fig, title, legend=False)
 
 
-def dividends_chart(by_year: pd.Series, today: pd.Timestamp) -> go.Figure:
+def dividends_chart(by_year: pd.Series, today: pd.Timestamp, cur: str = "USD") -> go.Figure:
+    sym = symbol(cur)
     title = "Dividends per share by calendar year"
     if by_year is None or by_year.empty:
         return _empty(title, "No dividends on record")
@@ -162,8 +169,8 @@ def dividends_chart(by_year: pd.Series, today: pd.Timestamp) -> go.Figure:
     fig.add_bar(x=years, y=by_year.values, name="Dividends per share",
                 marker=dict(color=t.SERIES_1, opacity=[0.45 if p else 1.0 for p in partial]),
                 customdata=["so far this year" if p else "full year" for p in partial],
-                hovertemplate="%{x}: $%{y:.2f} per share (%{customdata})<extra></extra>")
-    return _style(fig, title, y_title="USD per share", legend=False)
+                hovertemplate="%{x}: " + sym + "%{y:.2f} per share (%{customdata})<extra></extra>")
+    return _style(fig, title, y_title=f"{cur} per share", legend=False)
 
 
 def _log_ticks(lo: float, hi: float) -> list[float]:
@@ -178,7 +185,8 @@ def _log_ticks(lo: float, hi: float) -> list[float]:
     return ticks or [lo, hi]
 
 
-def price_chart(prices: pd.Series, log_scale: bool) -> go.Figure:
+def price_chart(prices: pd.Series, log_scale: bool, cur: str = "USD") -> go.Figure:
+    sym = symbol(cur)
     title = "Share price (adjusted for splits)"
     if prices is None or prices.empty:
         return _empty(title, "No price history found")
@@ -187,13 +195,13 @@ def price_chart(prices: pd.Series, log_scale: bool) -> go.Figure:
     fig = go.Figure()
     fig.add_scatter(x=weekly.index, y=weekly.values, mode="lines", name="Price", line=dict(color=t.SERIES_1, width=2),
                     fill="tozeroy" if not log_scale else None, fillcolor="rgba(57,135,229,0.08)",
-                    hovertemplate="%{x|%d %b %Y}: $%{y:.2f}<extra></extra>")
+                    hovertemplate="%{x|%d %b %Y}: " + sym + "%{y:.2f}<extra></extra>")
     fig.update_layout(hovermode="x unified")
     fig.update_xaxes(showspikes=True, spikecolor=t.AXIS, spikethickness=1, spikedash="dot", spikemode="across")
     if log_scale:
         fig.update_yaxes(type="log", tickvals=_log_ticks(float(weekly.min()), float(weekly.max())),
-                         tickprefix="$", tickformat=",.0f")
-    return _style(fig, title, y_title="USD", legend=False)
+                         tickprefix=sym, tickformat=",.0f")
+    return _style(fig, title, y_title=cur, legend=False)
 
 
 def _hbar(labels: list[str], values: list[float], colors: list[str], title: str, total: float) -> go.Figure:

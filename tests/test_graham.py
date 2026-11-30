@@ -125,3 +125,18 @@ def test_changed_year_end_still_gives_unique_labels():
 
     labels = fiscal_labels(pd.to_datetime(["2020-06-30", "2020-12-31", "2021-12-31"]))
     assert labels == ["2020 (Jun)", "2020 (Dec)", "2021"]
+
+
+def test_european_demo_uses_euros():
+    a = analyze(load_demo("NWM"), min_revenue=800e6)
+    size = by_key(a)["size"]
+    assert size.value.startswith("€") and "about $800 M" in size.rule
+
+
+def test_no_annual_figures_does_not_crash():
+    from value_lens.data.models import ANNUAL_COLUMNS
+
+    cd = load_demo("NWM")
+    cd.annual = pd.DataFrame(columns=ANNUAL_COLUMNS, dtype="float64")
+    a = analyze(cd)
+    assert by_key(a)["stability"].status == NA

@@ -39,6 +39,7 @@ class FakeSession:
 @pytest.fixture
 def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "CACHE_DIR", tmp_path)
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
     session = FakeSession()
     real_init = edgar.EdgarClient.__init__
 
@@ -46,7 +47,7 @@ def offline(monkeypatch, tmp_path):
         real_init(self, user_agent, cache, session)
 
     monkeypatch.setattr(edgar.EdgarClient, "__init__", init)
-    monkeypatch.setattr(market, "_download", lambda t: {
+    monkeypatch.setattr(market, "_download", lambda t, statements=False: {
         "prices": {"2019-01-02": 40.0, "2021-02-01": 12.0, "2026-11-13": 15.0},
         "dividends": {"2025-06-01": 0.1, "2026-06-01": 0.1},
         "splits": {"2020-08-31": 4.0},

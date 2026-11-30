@@ -10,7 +10,7 @@ from ..analysis import analyze
 from ..analysis.verdict import verdict
 from ..data import DataError
 from ..data.demo import DEMO_TICKERS
-from ..data.models import fiscal_labels
+from ..data.models import ISIN_RE, fiscal_labels
 from . import charts
 from . import components as ui
 from .shared import _keep, html, load, settings_panel, show_chart
@@ -55,11 +55,16 @@ def render() -> None:
             active = st.selectbox("Sample company", options, key="_w_demo_ticker", on_change=_keep,
                                   args=("demo_ticker",),
                                   format_func=lambda k: DEMO_TICKERS[k])
+            st.caption("Demo mode only has these fictional companies. Turn it off to look up real ones, "
+                       "such as KO, JNJ or an ISIN.")
         else:
             with st.form("lookup", border=False):
                 # A fixed key keeps this the same box between searches. Without it,
                 # Streamlit rebuilt the box after each search and lost the next entry.
-                typed = st.text_input("US ticker", key="_w_typed", placeholder="For example KO, JNJ or MSFT")
+                typed = st.text_input("Ticker or ISIN", key="_w_typed",
+                                      placeholder="KO, MSFT, or an ISIN such as DE0007164600",
+                                      help="US stocks: the ticker. European stocks: the ISIN, which you'll find "
+                                           "in your broker app or on the company's investor page.")
                 if st.form_submit_button("Analyze", type="primary", width="stretch"):
                     ss["active"] = typed.strip()
                     ss["from_portfolio"] = False
@@ -76,8 +81,12 @@ def render() -> None:
 
     holder = st.empty()
     if not demo:
+        european = ISIN_RE.match(active.strip().upper()) and not active.strip().upper().startswith("US")
         holder.html(ui.loading(
             f"Fetching {active.upper()}",
+            "Reading the company's annual reports (SEC, EU filings database) and Yahoo Finance prices. A European "
+            "company's first look can take up to a minute; after that it comes from the local cache."
+            if european else
             "Reading annual reports from SEC EDGAR and prices from Yahoo Finance. The first look at a company takes "
             "a few seconds; after that it comes from the local cache."))
     try:
@@ -108,7 +117,7 @@ def render() -> None:
     with left:
         html(ui.score_panel(a))
     with right:
-        html(ui.margin_panel(a, vd))
+        html(ui.margin_panel(a, vd, cd.currency))
 
     st.write("")
     tab_score, tab_value, tab_earn, tab_bal, tab_div, tab_data = st.tabs(
@@ -128,31 +137,31 @@ def render() -> None:
             ("P/E on 3-year average EPS", ui.fmt_x(v.pe_avg3), "Graham's limit: 15"),
             ("P/E on latest annual EPS", ui.fmt_x(v.pe_latest), "Chapter 5 limit: 20"),
             ("Price to book", ui.fmt_x(v.pb, 2), "Graham's limit: 1.5"),
-            ("Graham Number", ui.fmt_usd(v.graham_number), "Highest price passing both limits"),
-            ("Growth-formula value", ui.fmt_usd(v.growth_value),
+            ("Graham Number", ui.fmt_money(v.graham_number, cd.currency), "Highest price passing both limits"),
+            ("Growth-formula value", ui.fmt_money(v.growth_value, cd.currency),
              f"At {v.growth_rate:.1f}% past growth" if v.growth_rate is not None else "Needs growth history"),
             ("Dividend yield", ui.fmt_x(v.dividend_yield, 1, "%"), "Last 12 months"),
         ]))
-        show_chart(charts.pe_chart(a.pe_history, v.pe_latest, cd.price_date))
+        show_chart(charts.pe_chart(a.pe_history, v.pe_latest, cd.price_date, cd.currency))
         st.caption("P/E here uses each year's price at fiscal year end divided by that year's EPS. "
                    "The median shows what has been normal for this stock.")
 
     with tab_earn:
-        show_chart(charts.eps_chart(cd.annual))
-        show_chart(charts.revenue_fcf_chart(cd.annual))
+        show_chart(charts.eps_chart(cd.annual, cd.currency))
+        show_chart(charts.revenue_fcf_chart(cd.annual, cd.currency))
 
     with tab_bal:
         c1, c2 = st.columns(2, gap="medium")
         with c1:
-            show_chart(charts.debt_chart(cd.annual))
+            show_chart(charts.debt_chart(cd.annual, cd.currency))
         with c2:
             show_chart(charts.current_ratio_chart(cd.annual))
         st.caption("Graham wanted long-term debt below net current assets, and current assets at least twice "
                    "current liabilities.")
 
     with tab_div:
-        show_chart(charts.dividends_chart(a.dividends_by_year, today))
-        show_chart(charts.price_chart(cd.prices, settings.log_price))
+        show_chart(charts.dividends_chart(a.dividends_by_year, today, cd.currency))
+        show_chart(charts.price_chart(cd.prices, settings.log_price, cd.currency))
 
     with tab_data:
         _data_tab(cd)
@@ -160,8 +169,13 @@ def render() -> None:
     html(ui.FOOTER)
 
 
+SOURCE_SHORT = {
+    "Your entries": "you", "SEC annual report (10-K)": "SEC", "SEC annual report (20-F)": "SEC",
+    "EU annual report (ESEF)": "EU report", "Yahoo Finance": "Yahoo",
+}
+
 LABELS = {
-    "revenue": "Revenue", "net_income": "Net income", "eps": "EPS (diluted, USD)",
+    "revenue": "Revenue", "net_income": "Net income", "eps": "EPS (diluted, per share)",
     "shares": "Diluted shares (millions)", "op_cash_flow": "Operating cash flow", "capex": "Capital spending",
     "dividends_paid": "Dividends paid", "buybacks": "Share buybacks", "current_assets": "Current assets",
     "current_liabilities": "Current liabilities", "total_assets": "Total assets",
@@ -171,16 +185,53 @@ LABELS = {
 
 
 def _data_tab(cd) -> None:
-    html(ui.section("Annual figures", "Money in USD millions. EPS in USD per share, adjusted for later splits."))
-    table = cd.annual.sort_index(ascending=False).copy()
-    scale = [c for c in table.columns if c != "eps"]
-    table[scale] = table[scale] / 1e6
-    table.index = [f"FY{label}" for label in fiscal_labels(table.index)]
-    table = table.rename(columns=LABELS).T
-    st.dataframe(table.style.format("{:,.2f}", na_rep="n/a"), width="stretch", height=(len(table) + 1) * 35 + 3)
-    st.download_button("Download as CSV", data=cd.annual.to_csv().encode("utf-8"),
-                       file_name=f"{cd.ticker}_annual.csv", mime="text/csv")
+    cur = cd.currency or "USD"
+    html(ui.section("Annual figures", f"Money in {cur} millions. EPS in {cur} per share, adjusted for later splits."))
+    if cd.annual.empty:
+        html(ui.callouts(["No annual figures yet. Add years from the company's annual report below."], "note"))
+    else:
+        table = cd.annual.sort_index(ascending=False).copy()
+        scale = [c for c in table.columns if c != "eps"]
+        table[scale] = table[scale] / 1e6
+        labels = fiscal_labels(table.index)
+        sources = [cd.year_sources.get(lab.split(" ")[0], "") for lab in labels]
+        if len({x for x in sources if x}) > 1 or (cd.isin and not cd.isin.startswith("US")):
+            # Mixed sources: say where each year came from, right in the column header.
+            table.index = [f"FY{lab} ({SOURCE_SHORT.get(src, src)})" if src else f"FY{lab}"
+                           for lab, src in zip(labels, sources)]
+            st.caption("In brackets: where each year's figures come from. SEC = annual report filed with the US "
+                       "SEC; EU report = the company's official EU annual report; Yahoo = Yahoo Finance; "
+                       "you = your own entries below.")
+        else:
+            table.index = [f"FY{label}" for label in labels]
+        table = table.rename(columns=LABELS).T
+        st.dataframe(table.style.format("{:,.2f}", na_rep="n/a"), width="stretch", height=(len(table) + 1) * 35 + 3)
+        st.download_button("Download as CSV", data=cd.annual.to_csv().encode("utf-8"),
+                           file_name=f"{cd.ticker}_annual.csv", mime="text/csv")
     if cd.sources and not cd.is_demo:
         html(ui.section("Where each figure comes from", "The XBRL tag used for the latest year."))
         st.dataframe(pd.DataFrame(sorted(cd.sources.items()), columns=["Field", "XBRL tag"]),
                      hide_index=True, width="stretch")
+    if not cd.is_demo and cd.manual_key:
+        _manual_editor(cd)
+
+
+def _manual_editor(cd) -> None:
+    from ..data import manual
+    from .shared import get_company, summarize
+
+    html(ui.section("Add or correct years",
+                    "Type figures from the company's annual report, for years the free sources don't cover "
+                    "(Graham wants 10). Use the report's currency and millions; EPS per share as printed "
+                    "(the app adjusts it for later splits). Your entries win over every other source. "
+                    "Saved only on this computer, in data/manual/."))
+    table = manual.read_table(cd.manual_key)
+    edited = st.data_editor(
+        table, num_rows="dynamic", hide_index=True, width="stretch", key=f"manual_{cd.manual_key}",
+        column_config={"Year": st.column_config.NumberColumn(min_value=1950, max_value=2100, step=1, format="%d")},
+    )
+    if st.button("Save years", type="primary"):
+        manual.write_table(cd.manual_key, edited)
+        get_company.clear()
+        summarize.clear()
+        st.rerun()
