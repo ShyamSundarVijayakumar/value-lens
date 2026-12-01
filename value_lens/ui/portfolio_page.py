@@ -15,25 +15,9 @@ from ..portfolio import positions as pos
 from ..portfolio.resolve import Resolver, read_overrides, write_overrides
 from . import charts
 from . import components as ui
-from .shared import _keep, html, settings_panel, show_chart, summarize
+from .shared import VERDICT_COLOR, VERDICT_TEXT, VERDICT_WORD, _keep, html, settings_panel, show_chart, summarize
 
-VERDICT_TEXT = {
-    "undervalued": "✓ Undervalued",
-    "fair": "≈ Fairly valued",
-    "overvalued": "▲ Overvalued",
-    "unknown": "– Can't value",
-}
-VERDICT_CHART_LABEL = {
-    "undervalued": "Undervalued",
-    "fair": "Fairly valued",
-    "overvalued": "Overvalued",
-    "unknown": "Can't value",
-}
-VERDICT_COLOR = {  # mid-tones that read on light and dark tables
-    "✓ Undervalued": "#16a34a",
-    "≈ Fairly valued": "#3b82f6",
-    "▲ Overvalued": "#dc2626",
-}
+VERDICT_CHART_LABEL = VERDICT_WORD
 
 
 def _source() -> tuple[bytes | None, str, bool]:
@@ -219,7 +203,7 @@ def render() -> None:
         row = table.iloc[picked[0]]
         if row["kind"] in pos.ANALYSABLE and row["identifier"]:
             ss["open_ticker"] = (row["identifier"], demo)
-            ss["from_portfolio"] = True
+            ss["back_to"] = "portfolio"
             ss["pf_nonce"] += 1  # a fresh table next time, with nothing selected
             st.switch_page(ANALYSIS)
         else:

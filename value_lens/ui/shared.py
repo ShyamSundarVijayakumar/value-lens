@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import date
 
 import streamlit as st
 
@@ -86,7 +87,7 @@ def load(ticker: str, demo: bool, user_agent: str):
 
 @st.cache_data(ttl=3600, show_spinner=False)
 def summarize(ticker: str, demo: bool, user_agent: str, min_revenue: float) -> dict:
-    """Score and verdict for one ticker or ISIN, for the portfolio table."""
+    """Score, verdict and price for one ticker or ISIN, for the portfolio and watchlist tables."""
     try:
         cd = load(ticker, demo, user_agent)
     except DataError as exc:
@@ -105,7 +106,33 @@ def summarize(ticker: str, demo: bool, user_agent: str, min_revenue: float) -> d
         "verdict_label": vd.label,
         "ratio": vd.ratio,
         "currency": cd.currency,
+        "price": cd.price,
+        "price_date": cd.price_date.strftime("%Y-%m-%d") if cd.price_date is not None else None,
     }
+
+
+def fmt_day(iso: str | None, year: bool = True) -> str:
+    """'2026-12-01' -> '1 Dec 2026' (or '1 Dec'); '' if it isn't a date."""
+    try:
+        d = date.fromisoformat(str(iso))
+    except (TypeError, ValueError):
+        return ""
+    return f"{d.day} {d.strftime('%b %Y' if year else '%b')}"
+
+
+VERDICT_TEXT = {
+    "undervalued": "✓ Undervalued",
+    "fair": "≈ Fairly valued",
+    "overvalued": "▲ Overvalued",
+    "unknown": "– Can't value",
+}
+VERDICT_WORD = {"undervalued": "Undervalued", "fair": "Fairly valued", "overvalued": "Overvalued",
+                "unknown": "Can't value"}
+VERDICT_COLOR = {  # mid-tones that read on light and dark tables
+    "✓ Undervalued": "#16a34a",
+    "≈ Fairly valued": "#3b82f6",
+    "▲ Overvalued": "#dc2626",
+}
 
 
 def is_demo_ticker(ticker: str) -> bool:

@@ -448,6 +448,14 @@ PORTFOLIO_EMPTY = """
   <p>Or open a CSV from the sidebar, or switch on the demo portfolio to see how it works.</p>
 </div>"""
 
+WATCHLIST_EMPTY = """
+<div class="gl-empty">
+  <h1>Keep an eye on the companies you'd like to own.</h1>
+  <p>Add a company with the box in the sidebar, or open one on Stock analysis and press ☆&nbsp;Add&nbsp;to&nbsp;watchlist.
+  This page then shows each one's verdict with the latest prices, and flags it when a verdict changes.</p>
+  <p>The list is saved in data/watchlist.csv on your computer only.</p>
+</div>"""
+
 FOOTER = """
 <div class="gl-footer">For learning only. This is not financial advice, and the figures come with no warranty:
 check anything important against the company's own filings. Annual figures from SEC EDGAR and EU annual reports
@@ -455,5 +463,5 @@ check anything important against the company's own filings. Annual figures from 
 and dividends from Yahoo Finance via yfinance, for personal use.</div>"""
 
 __all__ = ["CSS", "hero", "callouts", "score_panel", "margin_panel", "card_grid", "section", "tiles",
-           "fmt_x", "fmt_money", "money", "EMPTY_STATE", "PORTFOLIO_EMPTY", "FOOTER", "page_header", "verdict_pill",
+           "fmt_x", "fmt_money", "money", "EMPTY_STATE", "PORTFOLIO_EMPTY", "WATCHLIST_EMPTY", "FOOTER", "page_header", "verdict_pill",
            "source_alerts", "source_status"]
