@@ -167,8 +167,8 @@ def render() -> None:
         html(ui.margin_panel(a, vd, cd.currency))
 
     st.write("")
-    tab_score, tab_value, tab_earn, tab_bal, tab_div, tab_data = st.tabs(
-        ["Scorecard", "Valuation", "Earnings", "Balance sheet", "Dividends and price", "Data"])
+    tab_score, tab_ent, tab_value, tab_earn, tab_bal, tab_div, tab_data = st.tabs(
+        ["Scorecard", "Enterprising", "Valuation", "Earnings", "Balance sheet", "Dividends and price", "Data"])
 
     with tab_score:
         html(ui.section("The defensive investor's seven tests",
@@ -177,6 +177,19 @@ def render() -> None:
         html(ui.card_grid(a.checks))
         html(ui.section("Other checks from the book", "Shown for context. They don't count toward the score."))
         html(ui.card_grid(a.context))
+
+    with tab_ent:
+        html(ui.section("The enterprising investor's five tests",
+                        "From Chapter 15. Graham split investors by how much time and effort they put in, not by "
+                        "how much risk they like, and recommended the defensive path for most people. These tests "
+                        "are looser on size and record but strict on price. The verdict at the top doesn't change; "
+                        "this is a second view."))
+        left_e, right_e = st.columns([1, 1.7], gap="medium")
+        with left_e:
+            html(ui.score_panel(a, enterprising=True))
+        with right_e:
+            html(ui.compare_panel())
+        html(ui.card_grid(a.enterprising))
 
     with tab_value:
         html(ui.section("What the price implies"))

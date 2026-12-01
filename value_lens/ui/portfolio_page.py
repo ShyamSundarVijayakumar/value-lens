@@ -1,4 +1,4 @@
-"""My portfolio: every holding with its Graham score and verdict. Select a row to open it."""
+"""My portfolio: every holding with its Graham scores and verdict. Select a row to open it."""
 
 from __future__ import annotations
 
@@ -87,6 +87,8 @@ def _build(df: pd.DataFrame, demo: bool, settings) -> pd.DataFrame:
             "identifier": identifier,
             "ticker_source": res.source if res else "",
             "score": f"{summary['score']} of {summary['total']}" if summary and not summary.get("error") else "",
+            "ent_score": (f"{summary['ent_score']} of {summary['ent_total']}"
+                          if summary and not summary.get("error") else ""),
             "short_history": bool(summary and not summary.get("error") and summary["short_history"]),
             "verdict": summary["verdict"] if summary and not summary.get("error") else None,
             "ratio": summary["ratio"] if summary and not summary.get("error") else None,
@@ -170,7 +172,8 @@ def render() -> None:
     view = pd.DataFrame({
         "Security": table["Security Name"],
         "Verdict": [VERDICT_TEXT[v] if pd.notna(v) else "○ Not analysed" for v in table["verdict"]],
-        "Graham score": table["score"],
+        "Defensive score": table["score"],
+        "Enterprising score": table["ent_score"],
         "Price vs Graham Number": table["ratio"].map(lambda x: f"{x:.2f}x" if pd.notna(x) else ""),
         "Value": table["Value (EUR)"],
         "Weight": table["Weight"],

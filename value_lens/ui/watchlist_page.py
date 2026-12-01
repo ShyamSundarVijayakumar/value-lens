@@ -137,7 +137,9 @@ def render() -> None:
         "Price": [amount(ok[i.id]["price"], ok[i.id]["currency"]) if i.id in ok else "" for i in items],
         "Price vs Graham Number": [f"{ok[i.id]['ratio']:.2f}x" if i.id in ok and ok[i.id]["ratio"] is not None
                                    and pd.notna(ok[i.id]["ratio"]) else "" for i in items],
-        "Graham score": [f"{ok[i.id]['score']} of {ok[i.id]['total']}" if i.id in ok else "" for i in items],
+        "Defensive score": [f"{ok[i.id]['score']} of {ok[i.id]['total']}" if i.id in ok else "" for i in items],
+        "Enterprising score": [f"{ok[i.id]['ent_score']} of {ok[i.id]['ent_total']}" if i.id in ok else ""
+                               for i in items],
         "Note": [i.note for i in items],
         "Ticker or ISIN": [i.id for i in items],
         "Added": [fmt_day(i.added) for i in items],

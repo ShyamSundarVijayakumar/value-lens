@@ -40,6 +40,7 @@ def test_demo_companies_render(app):
     app.sidebar.toggle[0].set_value(True).run()
     assert not app.exception
     assert "Harbor Mill Industries" in page_html(app)
+    assert "The enterprising investor's five tests" in page_html(app) and "Enterprising scorecard" in page_html(app)
     app.sidebar.selectbox[0].set_value("NWM").run()
     assert not app.exception
     assert "Nordwerk Maschinenbau" in page_html(app)

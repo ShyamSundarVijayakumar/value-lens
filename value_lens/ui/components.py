@@ -142,6 +142,14 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .gl-stack {{ display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }}
 .gl-callout a {{ color: inherit; font-weight: 600; text-underline-offset: 2px; }}
 
+/* Defensive vs enterprising comparison */
+.gl-compare {{ width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-top: 10px; }}
+.gl-compare th, .gl-compare td {{ text-align: left; padding: 7px 10px 7px 0; vertical-align: top;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }}
+.gl-compare thead th {{ font-weight: 600; color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.8rem; }}
+.gl-compare tbody th {{ font-weight: 600; white-space: nowrap; }}
+.gl-compare tbody tr:last-child th, .gl-compare tbody tr:last-child td {{ border-bottom: none; }}
+
 /* Data sources list in the sidebar */
 .gl-sources {{ display: flex; flex-direction: column; gap: 12px; font-size: 0.86rem; margin: 2px 0 6px 0; }}
 .gl-source {{ display: grid; grid-template-columns: 8px 1fr; column-gap: 10px; align-items: baseline; line-height: 1.35; }}
@@ -269,25 +277,53 @@ def source_status(rows, extra: dict[str, str] | None = None) -> str:
     return f'<div class="gl-sources" role="list">{"".join(items)}</div>'
 
 
-def score_panel(a: Analysis) -> str:
+def score_panel(a: Analysis, enterprising: bool = False) -> str:
+    """The score and one circle per test: the defensive seven, or the enterprising five."""
+    checks = a.enterprising if enterprising else a.checks
     pips = []
-    for c in a.checks:
+    for c in checks:
         icon, word, cls = STATUS[c.status]
         warned = " warned" if c.warning else ""
         tip = f"{c.title}: {word}" + (" (limited data)" if c.warning else "")
         pips.append(f'<div class="gl-pip {cls}{warned}" title="{_e(tip)}" aria-label="{_e(tip)}">{icon}</div>')
-    short = sum(1 for c in a.checks if c.warning)
-    caption = "defensive investor tests passed"
+    short = sum(1 for c in checks if c.warning)
+    caption = f"{'enterprising' if enterprising else 'defensive'} investor tests passed"
+    title = "Enterprising scorecard" if enterprising else "Defensive scorecard"
+    score = sum(c.status == "pass" for c in checks)
     key = "✓ pass, ✕ fail, – can't judge. Hover a circle for the test name."
     if short:
         key += f" A ring marks the {short} test{'s' if short > 1 else ''} run on less history than Graham asks for."
     return f"""
 <div class="gl-panel">
-  <h4>Graham scorecard</h4>
-  <div class="gl-score"><span class="big">{a.score}</span><span class="of">of {a.scored_total}</span></div>
+  <h4>{title}</h4>
+  <div class="gl-score"><span class="big">{score}</span><span class="of">of {len(checks)}</span></div>
   <div class="gl-score-caption">{caption}</div>
   <div class="gl-pips">{''.join(pips)}</div>
   <div class="gl-key">{_e(key)}</div>
+</div>"""
+
+
+COMPARE_ROWS = [  # (what, defensive investor, Ch. 14; enterprising investor, Ch. 15)
+    ("Size", "Large company", "Any size"),
+    ("Current ratio", "At least 2", "At least 1.5"),
+    ("Long-term debt", "Up to net current assets", "Up to 110% of net current assets"),
+    ("Earnings record", "No loss in 10 years", "No loss in 5 years"),
+    ("Dividends", "Every year for 20 years", "Some dividend now"),
+    ("Growth", "EPS up a third over 10 years", "EPS above 5 years ago"),
+    ("Price", "P/E 15 and P/B 1.5 at most (or P/E x P/B 22.5)", "Under 120% of net tangible assets"),
+]
+
+
+def compare_panel() -> str:
+    """The defensive and enterprising tests side by side."""
+    rows = "".join(f"<tr><th scope='row'>{_e(w)}</th><td>{_e(d)}</td><td>{_e(e)}</td></tr>" for w, d, e in COMPARE_ROWS)
+    return f"""
+<div class="gl-panel">
+  <h4>How the two sets of tests differ</h4>
+  <table class="gl-compare">
+    <thead><tr><th></th><th scope="col">Defensive (Ch. 14)</th><th scope="col">Enterprising (Ch. 15)</th></tr></thead>
+    <tbody>{rows}</tbody>
+  </table>
 </div>"""
 
 
@@ -466,4 +502,4 @@ and dividends from Yahoo Finance via yfinance, for personal use.</div>"""
 
 __all__ = ["CSS", "hero", "callouts", "score_panel", "margin_panel", "card_grid", "section", "tiles",
            "fmt_x", "fmt_money", "money", "EMPTY_STATE", "PORTFOLIO_EMPTY", "WATCHLIST_EMPTY", "FOOTER", "page_header", "verdict_pill",
-           "source_alerts", "source_status"]
+           "source_alerts", "source_status", "compare_panel"]
