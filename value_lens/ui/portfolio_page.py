@@ -10,9 +10,10 @@ import streamlit as st
 
 from .. import config, health
 from ..data.demo import DEMO_TICKERS
+from ..data.loader import OFFICIAL
 from ..data.models import DataError
 from ..portfolio import positions as pos
-from ..portfolio.resolve import Resolver, read_overrides, write_overrides
+from ..portfolio.resolve import Resolver, StrictResolver, read_overrides, write_overrides
 from . import charts
 from . import components as ui
 from .shared import VERDICT_COLOR, VERDICT_TEXT, VERDICT_WORD, _keep, html, settings_panel, show_chart, summarize
@@ -49,7 +50,8 @@ def _source() -> tuple[bytes | None, str, bool]:
 
 
 def _build(df: pd.DataFrame, demo: bool, settings) -> pd.DataFrame:
-    resolver = Resolver()
+    strict = settings.price_source == OFFICIAL
+    resolver = StrictResolver(user_agent=settings.user_agent) if strict else Resolver()
     demo_set = set(DEMO_TICKERS)
     rows = []
     box = st.empty()
@@ -57,9 +59,12 @@ def _build(df: pd.DataFrame, demo: bool, settings) -> pd.DataFrame:
     if not demo:
         box.html(ui.loading(
             f"Checking {len(df)} holdings",
-            "Finding each ISIN's ticker, then reading annual reports (SEC, EU filings database) and Yahoo prices. "
-            "The first run can take a few minutes with many European holdings; after that it comes from the "
-            "local cache."))
+            ("Identifying each ISIN in the official registers, then reading annual reports and prices from Tiingo "
+             "and Alpha Vantage. Alpha Vantage's free key allows 25 requests a day, so a big portfolio fills in "
+             "over a few days." if strict else
+             "Finding each ISIN's ticker, then reading annual reports (SEC, EU filings database) and Yahoo prices. "
+             "The first run can take a few minutes with many European holdings; after that it comes from the "
+             "local cache.")))
     for i, r in df.iterrows():
         if not demo:
             progress.progress(i / max(len(df), 1), text=f"{i + 1} of {len(df)}: {r['Security Name']}")
@@ -72,7 +77,7 @@ def _build(df: pd.DataFrame, demo: bool, settings) -> pd.DataFrame:
         if kind in pos.ANALYSABLE:
             # US stocks by ticker; European ones by ISIN (their annual reports are found by ISIN).
             identifier = res.ticker if kind == pos.STOCK_US else r["ISIN"]
-            summary = summarize(identifier, demo, settings.user_agent, settings.min_revenue)
+            summary = summarize(identifier, demo, settings.user_agent, settings.min_revenue, settings.price_source)
             if summary.get("error"):
                 kind, reason = pos.UNRESOLVED, summary["error"]
         rows.append({
@@ -221,9 +226,10 @@ def _fix_tickers(table: pd.DataFrame, demo: bool) -> None:
     if candidates.empty:
         return
     with st.expander("Fix tickers"):
-        st.caption("Tickers are found by searching Yahoo Finance for each ISIN. If one is wrong or missing, type the "
-                   "right symbol here (US stocks without a suffix, e.g. KO). Saved to data/isin_tickers.csv, which "
-                   "stays out of Git.")
+        st.caption("Tickers are found by searching Yahoo Finance for each ISIN (in strict-terms mode: the SEC "
+                   "list for US ISINs). If one is wrong or missing, type the right symbol here (US stocks without a "
+                   "suffix, e.g. KO). Saved to data/isin_tickers.csv, which stays out of Git. In strict-terms "
+                   "mode, European shares are priced by Alpha Vantage symbol, set on the company's analysis page.")
         current = read_overrides()
         editor_df = pd.DataFrame({
             "ISIN": candidates["ISIN"],

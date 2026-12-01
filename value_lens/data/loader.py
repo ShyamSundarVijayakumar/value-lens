@@ -15,15 +15,19 @@ import pandas as pd
 
 from .. import config
 from ..cache import DiskCache
-from . import edgar, europe, fx, manual, market
+from . import edgar, europe, fx, manual, market, official
 from .models import ANNUAL_COLUMNS, ISIN_RE, CompanyData, DataError, fiscal_year
+from .registers import Registers, RegisterError
 
 # Yahoo symbol suffixes for European exchanges, e.g. SAP.DE or NOVO-B.CO.
 EXCHANGE_SUFFIXES = {"DE", "F", "PA", "AS", "BR", "LS", "MI", "MC", "CO", "ST", "HE", "OL", "SW", "VI", "IR", "L",
                      "WA", "PR", "AT", "IC", "XC", "TL", "RG", "VS"}
 
 
-def load_company(identifier: str, user_agent: str, max_years: int = 20) -> CompanyData:
+YAHOO, OFFICIAL = "yahoo", "official"  # price sources: Yahoo Finance, or Tiingo + Alpha Vantage (strict terms)
+
+
+def load_company(identifier: str, user_agent: str, max_years: int = 20, price_source: str = YAHOO) -> CompanyData:
     """A US ticker (KO, BRK.B) or any ISIN (US0378331005, DE0007164600)."""
     ident = identifier.strip().upper().replace(" ", "")
     if not ident:
@@ -31,32 +35,51 @@ def load_company(identifier: str, user_agent: str, max_years: int = 20) -> Compa
     cache = DiskCache(config.CACHE_DIR)
     if ISIN_RE.match(ident):
         if not ident.startswith("US"):
-            return load_european(ident, user_agent, cache, max_years)
-        from ..portfolio.resolve import Resolver  # here to avoid an import loop
+            return load_european(ident, user_agent, cache, max_years, price_source)
+        from ..portfolio.resolve import Resolver, StrictResolver  # here to avoid an import loop
 
-        res = Resolver(cache).resolve(ident)
-        if not res.ticker and res.source == "search failed":
-            raise DataError(f"Couldn't reach Yahoo Finance to look up {ident}. Check your internet connection, "
-                            "or enter the ticker symbol instead.")
-        if not res.ticker:
-            raise DataError(f"Couldn't find a ticker for {ident}. Try the ticker symbol instead.")
-        return load_us(res.ticker, user_agent, cache, max_years, isin=ident)
+        if price_source == OFFICIAL:
+            res = StrictResolver(cache, user_agent).resolve(ident)
+            if not res.ticker:
+                raise DataError({
+                    "several share classes": f"{ident} belongs to a company with several share classes. Enter the "
+                                             "ticker of the class you hold instead, for example BRK-B.",
+                    "search failed": f"Couldn't reach GLEIF or SEC to look up {ident}. Check your internet "
+                                     "connection, or enter the ticker instead.",
+                }.get(res.source, f"Couldn't find a US ticker for {ident}. Enter the ticker instead."))
+        else:
+            res = Resolver(cache).resolve(ident)
+            if not res.ticker and res.source == "search failed":
+                raise DataError(f"Couldn't reach Yahoo Finance to look up {ident}. Check your internet connection, "
+                                "or enter the ticker symbol instead.")
+            if not res.ticker:
+                raise DataError(f"Couldn't find a ticker for {ident}. Try the ticker symbol instead.")
+        return load_us(res.ticker, user_agent, cache, max_years, isin=ident, price_source=price_source)
     if "." in ident and ident.rsplit(".", 1)[1] in EXCHANGE_SUFFIXES:
         raise DataError(f"{ident} looks like a European listing. Enter its ISIN instead (e.g. DE0007164600 for SAP); "
                         "you'll find it on the company's investor page or in your broker app.")
-    return load_us(ident, user_agent, cache, max_years)
+    return load_us(ident, user_agent, cache, max_years, price_source=price_source)
 
 
 # ------------------------------------------------------------------ US
 
-def load_us(ticker: str, user_agent: str, cache: DiskCache, max_years: int = 20, isin: str | None = None) -> CompanyData:
+def load_us(ticker: str, user_agent: str, cache: DiskCache, max_years: int = 20, isin: str | None = None,
+            price_source: str = YAHOO) -> CompanyData:
     ticker = edgar.normalize_ticker(ticker)
     client = edgar.EdgarClient(user_agent, cache)
     cik, sec_name = client.lookup(ticker)
     facts = client.company_facts(cik)
     values, filed, tags = edgar.parse_company_facts(facts)
 
-    mkt = market.fetch_market(ticker, cache)
+    price_notes: list[str] = []
+    if price_source == OFFICIAL:
+        tiingo_key, _ = official.keys()
+        if not tiingo_key:
+            raise DataError("Add your free Tiingo key (TIINGO_API_KEY) to .env to price US shares without "
+                            "Yahoo Finance.")
+        mkt, price_notes = official.tiingo_market(ticker, cache, tiingo_key)
+    else:
+        mkt = market.fetch_market(ticker, cache)
     mmdd = _mode_mmdd(values.index)
     mv, mf = manual.as_frames(ticker, mmdd)
     values, filed, year_sources = combine_sources([("Your entries", mv, mf), ("SEC annual report (10-K)", values, filed)])
@@ -67,7 +90,7 @@ def load_us(ticker: str, user_agent: str, cache: DiskCache, max_years: int = 20,
     if latest:
         shares_out = latest[0] * edgar.split_factor_after(latest[1], mkt.splits)
 
-    notes: list[str] = []
+    notes: list[str] = list(price_notes)
     if len(annual) and annual.index.max() < pd.Timestamp.today() - pd.DateOffset(months=18):
         notes.append(
             f"The latest annual report found ends {annual.index.max():%b %Y}. "
@@ -93,34 +116,53 @@ def load_us(ticker: str, user_agent: str, cache: DiskCache, max_years: int = 20,
         year_sources=year_sources,
         manual_key=ticker,
         year_end_mmdd=mmdd,
+        price_source="Tiingo" if price_source == OFFICIAL else "Yahoo Finance",
     )
 
 
 # ------------------------------------------------------------------ Europe
 
-def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int = 20) -> CompanyData:
-    from ..portfolio.resolve import Resolver  # here to avoid an import loop
-
-    res = Resolver(cache).resolve(isin)
-    if not res.ticker and res.source == "search failed":
-        raise DataError(f"Couldn't reach Yahoo Finance to look up {isin}. Check your internet connection "
-                        "and try again in a moment.")
-    if not res.ticker:
-        raise DataError(f"Couldn't find {isin} on Yahoo Finance. Check the ISIN, or set its symbol under "
-                        "Fix tickers on the portfolio page.")
-    mkt = market.fetch_market(res.ticker, cache, statements=True)
-    if mkt.prices.empty:
-        raise DataError(f"Yahoo Finance has no prices for {res.ticker}.")
+def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int = 20,
+                  price_source: str = YAHOO) -> CompanyData:
+    strict = price_source == OFFICIAL
     notes: list[str] = []
-    fin_cur = mkt.financial_currency or _plain_currency(mkt.currency)
-    yahoo_v = europe.yahoo_to_frame(mkt.statements or {})
-    mmdd = _mode_mmdd(yahoo_v.index) if not yahoo_v.empty else "12-31"
-
     lei = None
     try:
         lei = europe.lookup_lei(isin, cache)
     except Exception:
         notes.append("Couldn't reach GLEIF to identify the company, so EU annual reports were skipped this time.")
+
+    if strict:
+        inst = None
+        try:
+            inst = Registers(cache).instrument(isin)
+        except RegisterError:
+            pass
+        name = (lei[1] if lei else "") or (inst or {}).get("name", "")
+        _, av_key = official.keys()
+        mkt, ticker, price_notes = official.europe_market(isin, name, (inst or {}).get("currency") or None,
+                                                          cache, av_key)
+        notes = price_notes + notes
+        fin_cur = None  # learnt from the annual reports below
+        yahoo_v = pd.DataFrame()
+    else:
+        from ..portfolio.resolve import Resolver  # here to avoid an import loop
+
+        res = Resolver(cache).resolve(isin)
+        if not res.ticker and res.source == "search failed":
+            raise DataError(f"Couldn't reach Yahoo Finance to look up {isin}. Check your internet connection "
+                            "and try again in a moment.")
+        if not res.ticker:
+            raise DataError(f"Couldn't find {isin} on Yahoo Finance. Check the ISIN, or set its symbol under "
+                            "Fix tickers on the portfolio page.")
+        ticker = res.ticker
+        mkt = market.fetch_market(ticker, cache, statements=True)
+        if mkt.prices.empty:
+            raise DataError(f"Yahoo Finance has no prices for {ticker}.")
+        fin_cur = mkt.financial_currency or _plain_currency(mkt.currency)
+        yahoo_v = europe.yahoo_to_frame(mkt.statements or {})
+    # The fiscal year-end (month-day): from Yahoo's statements, else from the reports found below.
+    mmdd = _mode_mmdd(yahoo_v.index) if not yahoo_v.empty else None
 
     sources: list[tuple[str, pd.DataFrame, pd.DataFrame]] = []
     shares_out: tuple[float, str] | None = None
@@ -139,6 +181,8 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
                     sources.append(("SEC annual report (20-F)", v, f))
                     fin_cur = fin_cur or cur
                     shares_out = shares_out or edgar.latest_shares_outstanding(facts)
+                    if mmdd is None and not v.empty:
+                        mmdd = _mode_mmdd(v.index)
         except DataError:
             pass
         except Exception as exc:
@@ -148,7 +192,9 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
     if lei:
         try:
             xo = europe.XbrlOrg(cache)
-            annual_reports = europe.annual_filings(xo.filings(lei[0]), mmdd)[: europe.MAX_REPORTS]
+            filings = xo.filings(lei[0])
+            mmdd = mmdd or filings_mmdd(filings)
+            annual_reports = europe.annual_filings(filings, mmdd)[: europe.MAX_REPORTS]
             reports = [(a, xo.report_facts(a["json_url"])) for a in annual_reports]
             if reports:
                 cf = europe.esef_to_companyfacts(reports)
@@ -177,6 +223,7 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
                 shares_out = (float(n), today)
 
     # 4. Your own entries win over everything
+    mmdd = mmdd or "12-31"
     mv, mf = manual.as_frames(isin, mmdd)
     sources.insert(0, ("Your entries", mv, mf))
 
@@ -190,7 +237,7 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
     if px_cur in ("GBp", "GBX"):
         prices, dividends, px_cur = prices / 100, dividends / 100, "GBP"
     if fin_cur and fin_cur != px_cur and not annual.empty:
-        fxr = fx.get_rate(fin_cur, px_cur, cache)
+        fxr = fx.get_rate(fin_cur, px_cur, cache, allow_yahoo=not strict)
         if fxr:
             money = [c for c in annual.columns if c != "shares"]
             annual = annual.copy()
@@ -200,7 +247,7 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
         else:
             notes.append(f"The company reports in {fin_cur} but trades in {px_cur}, and no exchange rate was "
                          "available. Price ratios will be off.")
-    usd = fx.get_rate(px_cur, "USD", cache)
+    usd = fx.get_rate(px_cur, "USD", cache, allow_yahoo=not strict)
     usd_rate = usd.rate if usd else None
 
     if annual.empty:
@@ -210,7 +257,7 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
                      "You can add older years from the annual report in the Data tab.")
 
     return CompanyData(
-        ticker=res.ticker,
+        ticker=ticker,
         name=(lei[1].title() if lei and not mkt.name else mkt.name) or isin,
         currency=px_cur,
         annual=annual if not annual.empty else pd.DataFrame(columns=ANNUAL_COLUMNS, dtype="float64"),
@@ -225,6 +272,7 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
         year_sources=year_sources,
         manual_key=isin,
         year_end_mmdd=mmdd,
+        price_source="Alpha Vantage" if strict else "Yahoo Finance",
     )
 
 
@@ -256,6 +304,12 @@ def combine_sources(sources: list[tuple[str, pd.DataFrame, pd.DataFrame]]
     filed = pd.DataFrame([slots[y]["filed"] for y in order], index=index).reindex(columns=ANNUAL_COLUMNS).astype("object")
     year_sources = {str(y): slots[y]["source"] or "" for y in order}
     return values, filed, year_sources
+
+
+def filings_mmdd(filings: list[dict]) -> str | None:
+    """The month-day most annual reports end on, e.g. "09-30" for Siemens."""
+    days = [f["period_end"][5:10] for f in filings if isinstance(f.get("period_end"), str) and len(f["period_end"]) >= 10]
+    return Counter(days).most_common(1)[0][0] if days else None
 
 
 def _mode_mmdd(index) -> str:

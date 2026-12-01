@@ -57,10 +57,11 @@ def test_picking_a_company_lists_its_shares_and_opens_one(app, monkeypatch):
     from value_lens.data import DataError
     from value_lens.ui import analysis_page, search_box
 
-    monkeypatch.setattr(search_box, "_listings", lambda lei, country: [("DE0007236101", "SIE.DE · DE0007236101")])
+    monkeypatch.setattr(search_box, "_listings",
+                        lambda lei, country, strict=False: [("DE0007236101", "SIE.DE · DE0007236101")])
     opened = []
 
-    def fake_load(ident, demo, ua):
+    def fake_load(ident, demo, ua, price_source="yahoo"):
         opened.append(ident)
         raise DataError("offline test")
     monkeypatch.setattr(analysis_page, "load", fake_load)
@@ -78,7 +79,7 @@ def test_picking_a_company_lists_its_shares_and_opens_one(app, monkeypatch):
 
 # ------------------------------------------------------------------ watchlist
 
-def _fake_load(ident, demo, ua):
+def _fake_load(ident, demo, ua, price_source="yahoo"):
     from value_lens.data import DataError
     from value_lens.data.demo import load_demo
 

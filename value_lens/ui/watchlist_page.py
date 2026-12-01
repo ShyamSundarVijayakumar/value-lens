@@ -43,7 +43,7 @@ def _summaries(items: list[Item], demo: bool, settings) -> dict[str, dict]:
     for n, item in enumerate(items):
         if not demo:
             progress.progress(n / len(items), text=f"{n + 1} of {len(items)}: {item.name or item.id}")
-        out[item.id] = summarize(item.id, demo, settings.user_agent, settings.min_revenue)
+        out[item.id] = summarize(item.id, demo, settings.user_agent, settings.min_revenue, settings.price_source)
     box.empty()
     progress.empty()
     return out

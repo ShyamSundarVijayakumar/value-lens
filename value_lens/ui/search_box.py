@@ -13,7 +13,7 @@ from ..data.directory import UsDirectory
 from ..data.edgar import EdgarClient
 from ..data.registers import Registers, RegisterError
 from ..data.search import suggest
-from ..portfolio.resolve import Resolver
+from ..portfolio.resolve import Resolver, StrictResolver
 
 SEARCH_KEY = "company_search"
 # Per use of the box: (search box state, company waiting for a share pick, share picker)
@@ -53,10 +53,11 @@ def _search(term: str, user_agent: str = "") -> list[tuple[str, dict]]:
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
-def _listings(lei: str, country: str) -> list[tuple[str, str]]:
+def _listings(lei: str, country: str, strict: bool = False) -> list[tuple[str, str]]:
     # Raises RegisterError when a register can't be reached; errors aren't cached, so it retries next time.
     cache = DiskCache(config.CACHE_DIR)
-    return Registers(cache).listings_for(lei, country, resolve=Resolver(cache).resolve)
+    resolver = StrictResolver(cache) if strict else Resolver(cache)  # strict-terms mode: no Yahoo
+    return Registers(cache).listings_for(lei, country, resolve=resolver.resolve)
 
 
 def _choose(ident: str, name: str, action: str) -> None:
@@ -110,7 +111,8 @@ def search_panel(user_agent: str, action: str = "open") -> None:
         return
     with st.spinner(f"Looking up the shares of {pick['name']}…"):
         try:
-            options = _listings(pick["lei"], pick.get("country", ""))
+            options = _listings(pick["lei"], pick.get("country", ""),
+                                st.session_state.get("price_source") == "official")
         except RegisterError:
             st.caption("Couldn't reach the registers to list its shares. Try again in a moment, or type its ISIN.")
             return

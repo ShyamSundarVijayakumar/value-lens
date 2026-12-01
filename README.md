@@ -92,12 +92,18 @@ Your corrections are saved in `data/isin_tickers.csv`, which Git ignores.
 | Company names and IDs (LEI) | [GLEIF](https://www.gleif.org) | Free, official, public domain. |
 | Exchange rates | [ECB](https://data.ecb.europa.eu) | Free, official euro reference rates (Source: ECB statistics). |
 | Prices, dividends, splits, ISIN to ticker, recent statements | Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance) | Unofficial. Yahoo's data is for personal use, so each user downloads it on their own machine. |
+| Prices in strict-terms mode (optional) | [Tiingo](https://www.tiingo.com) (US), [Alpha Vantage](https://www.alphavantage.co) (Europe) | Official APIs with your own free keys; Yahoo is then never contacted. European prices are month-end, and Alpha Vantage's free key allows 25 requests a day. |
 
 For each year and figure the app uses, in order: your own entries, SEC filings, EU annual reports, then
 Yahoo. The Data tab shows where each year came from.
 
 Downloaded data is cached in `.cache/` (ignored by Git) and never committed. [DATA_SOURCES.md](DATA_SOURCES.md)
 lists each source's terms and exactly what the app sends to it.
+
+**Strict-terms mode.** To stay strictly within each provider's published terms, add free keys from
+[Tiingo](https://www.tiingo.com) and [Alpha Vantage](https://www.alphavantage.co/support/#api-key) to `.env`
+(see `.env.example`) and switch on **Strict terms** under Settings. [DATA_SOURCES.md](DATA_SOURCES.md#strict-terms-mode)
+explains what changes.
 
 **Watching the sources.** If a source starts refusing requests or changes its data format, a banner appears in
 the app, and **Data sources** in the sidebar shows each source's status. Once a week the *Terms watch* workflow
@@ -117,11 +123,9 @@ checks every source's terms page and opens a GitHub issue if one changed, so you
 
 ## Roadmap
 
-1. Strict-terms price mode: prices from official free APIs (Tiingo, Alpha Vantage) with your own keys,
-   instead of Yahoo
-2. Enterprising investor scorecard (Chapter 15)
-3. Market valuation page: CAPE against each market's own history
-4. India real estate: inflation-adjusted return calculator using CPI-IW
+1. Enterprising investor scorecard (Chapter 15)
+2. Market valuation page: CAPE against each market's own history
+3. India real estate: inflation-adjusted return calculator using CPI-IW
 
 ## Licence
 

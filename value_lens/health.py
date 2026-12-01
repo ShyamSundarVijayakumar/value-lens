@@ -47,6 +47,10 @@ SOURCES: dict[str, Source] = {s.key: s for s in [
     Source("ecb", "ECB", "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/"
                          "usage_policy.en.html",
            "exchange rates"),
+    Source("tiingo", "Tiingo", "https://www.tiingo.com/about/terms",
+           "US prices in strict-terms mode"),
+    Source("alphavantage", "Alpha Vantage", "https://www.alphavantage.co/terms_of_service/",
+           "European prices in strict-terms mode"),
 ]}
 
 _lock = threading.Lock()
