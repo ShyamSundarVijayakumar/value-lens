@@ -26,6 +26,12 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
 - **Add older years yourself** from a company's annual report when the free sources stop short; your
   entries are saved locally and take priority.
 
+**Watchlist**
+- Add a company from its analysis (☆ Add to watchlist) or with the search box on the Watchlist page.
+- See every company's verdict, price, Graham score and your own note in one table.
+- When a verdict changes, say from fairly valued to undervalued, the change is flagged for two weeks.
+- Saved in `data/watchlist.csv` on your computer only.
+
 **My portfolio**
 - Reads your `Consolidated_Portfolio_Positions.csv` (read only, never copied into this project).
 - Shows every holding with its value, gain, Graham score and verdict, plus value by verdict and by sector.
@@ -37,7 +43,9 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
 
 ![Smart search showing Novo Nordisk's US and Copenhagen listings](docs/screenshot-search.png)
 
-Both pages have a **demo mode** with fictional data, so the app works without internet. Light and dark
+![Watchlist with three fictional companies and a flagged verdict change](docs/screenshot-watchlist.png)
+
+Every page has a **demo mode** with fictional data, so the app works without internet. Light and dark
 themes are in the ⋮ menu at the top right.
 
 ## Run it locally
@@ -109,8 +117,11 @@ checks every source's terms page and opens a GitHub issue if one changed, so you
 
 ## Roadmap
 
-1. Market valuation page: CAPE against each market's own history
-2. India real estate: inflation-adjusted return calculator using CPI-IW
+1. Strict-terms price mode: prices from official free APIs (Tiingo, Alpha Vantage) with your own keys,
+   instead of Yahoo
+2. Enterprising investor scorecard (Chapter 15)
+3. Market valuation page: CAPE against each market's own history
+4. India real estate: inflation-adjusted return calculator using CPI-IW
 
 ## Licence
 

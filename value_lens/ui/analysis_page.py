@@ -7,7 +7,7 @@ import os
 import pandas as pd
 import streamlit as st
 
-from .. import config, health
+from .. import config, health, watchlist
 from ..analysis import analyze
 from ..analysis.verdict import verdict
 from ..data import DataError
@@ -15,11 +15,11 @@ from ..data.demo import DEMO_TICKERS
 from ..data.models import ISIN_RE, fiscal_labels
 from . import charts, search_box
 from . import components as ui
-from .shared import _keep, html, load, settings_panel, show_chart
+from .shared import _keep, fmt_day, html, load, settings_panel, show_chart
 
 
 def _apply_open_request() -> None:
-    """The portfolio page asks to open a holding by leaving a note in session state."""
+    """The portfolio and watchlist pages ask to open a company by leaving a note in session state."""
     ss = st.session_state
     req = ss.pop("open_ticker", None)
     if not req:
@@ -33,8 +33,31 @@ def _apply_open_request() -> None:
         search_box.reset()
 
 
+def _watch_row(cd) -> None:
+    """Add or remove this company from the watchlist (saved in data/watchlist.csv)."""
+    from .pages import WATCHLIST  # imported here to avoid a circular import
+
+    ident = watchlist.watch_id(cd)
+    item = watchlist.get(ident)
+    left, right = st.columns([1, 3], vertical_alignment="center")
+    with left:
+        if item is None:
+            if st.button("☆ Add to watchlist", key="watch_toggle", width="stretch",
+                         help="Follow this company's verdict on the Watchlist page. Saved on your computer only."):
+                watchlist.add(ident, cd.name)
+                st.rerun()
+        elif st.button("★ Watching", key="watch_toggle", width="stretch",
+                       help="On your watchlist. Click to remove it."):
+            watchlist.remove(ident)
+            st.rerun()
+    with right:
+        if item is not None:
+            added = fmt_day(item.added)
+            st.page_link(WATCHLIST, label=f"On your watchlist since {added}" if added else "On your watchlist")
+
+
 def render() -> None:
-    from .pages import PORTFOLIO  # imported here to avoid a circular import
+    from .pages import PORTFOLIO, WATCHLIST  # imported here to avoid a circular import
 
     ss = st.session_state
     params = st.query_params
@@ -65,8 +88,10 @@ def render() -> None:
         settings = settings_panel()
         st.caption("For learning only. Not financial advice.")
 
-    if ss.get("from_portfolio"):
-        st.page_link(PORTFOLIO, label="Back to My portfolio")
+    back = {"portfolio": (PORTFOLIO, "Back to My portfolio"), "watchlist": (WATCHLIST, "Back to Watchlist")}
+    if ss.get("back_to") in back:
+        page, label = back[ss["back_to"]]
+        st.page_link(page, label=label)
     if not demo:
         html(ui.source_alerts(health.problems()))
 
@@ -102,6 +127,8 @@ def render() -> None:
     today = cd.price_date or pd.Timestamp.today()
 
     html(ui.hero(cd))
+    if not demo:
+        _watch_row(cd)
     html(ui.callouts(a.notes, "note"))
     if a.years_available < config.YEARS_EARNINGS_STABILITY:
         html(ui.callouts([

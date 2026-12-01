@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+- Watchlist page: every company you follow with its verdict, price, Graham score and your note. Select a row to
+  open the full analysis.
+- Add companies with ☆ Add to watchlist on the analysis page, or with the search box on the Watchlist page.
+- Verdict changes (e.g. fairly valued to undervalued) are flagged for two weeks.
+- Notes and removals in an editor under the table. The list is saved in data/watchlist.csv, which Git ignores.
+- Demo watchlist with the three fictional companies.
+
 ## 0.5.0
 - Smart search: type a company name, ticker or ISIN and pick the listing. US companies come from SEC's
   company list, searched on your computer; European shares from the ESMA FIRDS and GLEIF registers.
