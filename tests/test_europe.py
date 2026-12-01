@@ -150,7 +150,7 @@ def novo_offline(monkeypatch, tmp_path):
         "name": "Novo Nordisk A/S", "currency": "DKK", "financial_currency": "DKK",
         "statements": y["statements"] if statements else None,
     })
-    monkeypatch.setattr(fx, "get_rate", lambda b, q, c, getter=None: fx.FxRate(1.0 if b == q else 0.155, "ECB", "2026-11-28"))
+    monkeypatch.setattr(fx, "get_rate", lambda b, q, c, getter=None, allow_yahoo=True: fx.FxRate(1.0 if b == q else 0.155, "ECB", "2026-11-28"))
     monkeypatch.setattr(europe, "lookup_lei", lambda isin, cache: ("549300DAQ1CVT6CXN342", "NOVO NORDISK A/S"))
 
     nvo = FIX[NOVO]

@@ -114,8 +114,11 @@ def _yahoo_rate(base: str, quote: str, cache: DiskCache) -> float | None:
     return hit.get("rate")
 
 
-def get_rate(base: str, quote: str, cache: DiskCache, getter=None) -> FxRate | None:
-    """How many units of `quote` one unit of `base` buys, or None if no source has it."""
+def get_rate(base: str, quote: str, cache: DiskCache, getter=None, allow_yahoo: bool = True) -> FxRate | None:
+    """How many units of `quote` one unit of `base` buys, or None if no source has it.
+
+    allow_yahoo=False (strict-terms mode) uses the ECB only.
+    """
     if not base or not quote:
         return None
     scale = (0.01 if base in PENCE else 1.0) * (100.0 if quote in PENCE else 1.0)
@@ -128,5 +131,7 @@ def get_rate(base: str, quote: str, cache: DiskCache, getter=None) -> FxRate | N
         rate = _cross(table, b, q)
         if rate:
             return FxRate(rate * scale, "ECB", table.get("date"))
+    if not allow_yahoo:
+        return None
     rate = _yahoo_rate(b, q, cache)
     return FxRate(rate * scale, "Yahoo Finance") if rate else None

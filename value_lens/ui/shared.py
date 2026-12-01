@@ -13,7 +13,8 @@ from ..analysis import analyze
 from ..analysis.verdict import verdict
 from ..data import DataError
 from ..data.demo import DEMO_TICKERS, load_demo
-from ..data.loader import load_company
+from ..data import official
+from ..data.loader import OFFICIAL, YAHOO, load_company
 
 
 @dataclass
@@ -21,6 +22,7 @@ class Settings:
     user_agent: str
     min_revenue: float  # USD
     log_price: bool
+    price_source: str = YAHOO  # or OFFICIAL: Tiingo and Alpha Vantage, never Yahoo
 
 
 def html(markup: str) -> None:
@@ -65,31 +67,60 @@ def settings_panel() -> Settings:
                   on_change=_keep, args=("log_price",),
                   help="On a log scale a rise from $10 to $20 looks as big as $100 to $200, since both are +100%. "
                        "Best for long histories. Turn off to see plain dollar amounts.")
+        _strict_toggle()
     with st.expander("Data sources"):
         from .. import health
         from . import components
 
-        html(components.source_status(health.overview()))
+        used = official.usage_today()
+        html(components.source_status(health.overview(), extra={
+            "alphavantage": f"{used.used} of {used.limit} free requests used today"} if used.used else None))
         st.caption("Names link to each source's terms of use. DATA_SOURCES.md in the project explains what is "
                    "sent where. Nothing about you is collected.")
     st.caption("Light or dark look: open the ⋮ menu at the top right.")
-    return Settings(ss["user_agent"], ss["min_rev_m"] * 1_000_000, ss["log_price"])
+    return Settings(ss["user_agent"], ss["min_rev_m"] * 1_000_000, ss["log_price"], ss["price_source"])
+
+
+def _strict_toggle() -> None:
+    """Strict-terms mode: prices from Tiingo and Alpha Vantage with your own keys; Yahoo is never contacted."""
+    ss = st.session_state
+    tiingo, av = official.keys()
+    wanted = os.getenv("PRICE_SOURCE", "").strip().strip('"').lower() == OFFICIAL
+    ss.setdefault("price_source", OFFICIAL if wanted and (tiingo or av) else YAHOO)
+    if not (tiingo or av):
+        ss["price_source"] = YAHOO
+    ss.setdefault("_w_strict", ss["price_source"] == OFFICIAL)
+
+    def keep() -> None:
+        ss["price_source"] = OFFICIAL if ss["_w_strict"] else YAHOO
+
+    st.toggle("Strict terms: no Yahoo Finance", key="_w_strict", on_change=keep, disabled=not (tiingo or av),
+              help="Prices from official APIs with your own free keys instead of Yahoo Finance, whose terms "
+                   "restrict automated downloads. US prices come from Tiingo (daily). European prices come from "
+                   "Alpha Vantage (month-end; its free key allows 25 requests a day, so a big portfolio loads over "
+                   "a few days). Yahoo's recent statements aren't used either; add missing years by hand.")
+    if not (tiingo or av):
+        st.caption("To use it, add free keys from Tiingo and Alpha Vantage to your .env file (see README).")
+    elif ss["price_source"] == OFFICIAL and not av:
+        st.caption("No Alpha Vantage key in .env: European shares can't be priced in this mode.")
+    elif ss["price_source"] == OFFICIAL and not tiingo:
+        st.caption("No Tiingo key in .env: US shares can't be priced in this mode.")
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def get_company(ticker: str, user_agent: str):
-    return load_company(ticker, user_agent)
+def get_company(ticker: str, user_agent: str, price_source: str = YAHOO):
+    return load_company(ticker, user_agent, price_source=price_source)
 
 
-def load(ticker: str, demo: bool, user_agent: str):
-    return load_demo(ticker) if demo else get_company(ticker, user_agent)
+def load(ticker: str, demo: bool, user_agent: str, price_source: str = YAHOO):
+    return load_demo(ticker) if demo else get_company(ticker, user_agent, price_source)
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
-def summarize(ticker: str, demo: bool, user_agent: str, min_revenue: float) -> dict:
+def summarize(ticker: str, demo: bool, user_agent: str, min_revenue: float, price_source: str = YAHOO) -> dict:
     """Score, verdict and price for one ticker or ISIN, for the portfolio and watchlist tables."""
     try:
-        cd = load(ticker, demo, user_agent)
+        cd = load(ticker, demo, user_agent, price_source)
     except DataError as exc:
         return {"error": str(exc)}
     except Exception as exc:  # one bad holding mustn't break the whole table

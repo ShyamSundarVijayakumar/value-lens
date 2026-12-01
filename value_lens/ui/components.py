@@ -209,9 +209,9 @@ def hero(cd: CompanyData) -> str:
     if cd.is_demo:
         source = "Fictional demo data"
     elif cd.isin and not cd.isin.startswith("US"):
-        source = "company annual reports and Yahoo Finance prices"
+        source = f"company annual reports and {cd.price_source} prices"
     else:
-        source = "SEC EDGAR filings and Yahoo Finance prices"
+        source = f"SEC EDGAR filings and {cd.price_source} prices"
     isin_text = f" (ISIN {cd.isin})" if cd.isin else ""
     return f"""
 <div class="gl-hero">
@@ -254,11 +254,13 @@ SOURCE_STATES = {
 }
 
 
-def source_status(rows) -> str:
-    """Each outside source, what it's for, and how its last answer went."""
+def source_status(rows, extra: dict[str, str] | None = None) -> str:
+    """Each outside source, what it's for, and how its last answer went (plus any extra note per source)."""
     items = []
     for src, status, _last_ok in rows:
         word, cls = SOURCE_STATES.get(status, (status, ""))
+        if extra and extra.get(src.key):
+            word = f"{word}; {extra[src.key]}"
         items.append(
             f'<div class="gl-source" role="listitem"><span class="dot {cls}" aria-hidden="true"></span>'
             f'<a href="{_e(src.terms_url)}" target="_blank" rel="noopener" title="Terms of use">{_e(src.name)}</a>'

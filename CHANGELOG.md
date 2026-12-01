@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0
+- Strict-terms mode (Settings): prices from official APIs with your own free keys, and Yahoo Finance is never
+  contacted. US prices, dividends and splits from Tiingo; European month-end prices and dividends from Alpha
+  Vantage.
+- Alpha Vantage's 25 free requests a day are counted and spaced out. When they run out, saved prices are shown
+  and the rest load the next day. Today's count is under Data sources.
+- If Alpha Vantage can't find a share's home listing, the analysis page asks for its symbol and remembers it.
+- ISINs identified without Yahoo: ESMA's register says what an ISIN is; GLEIF and SEC's list give US tickers.
+- A company's fiscal year-end is now read from its EU filings when Yahoo's statements aren't available.
+- Tiingo and Alpha Vantage added to the source health check, the weekly terms watch and DATA_SOURCES.md.
+- New tools/probe_prices.py to check both services with your keys.
+- Valuation chart: when the median P/E is close to Graham's limit of 15, the two labels no longer overlap.
+
 ## 0.6.0
 - Watchlist page: every company you follow with its verdict, price, Graham score and your note. Select a row to
   open the full analysis.

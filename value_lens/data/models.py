@@ -75,6 +75,7 @@ class CompanyData:
     year_sources: dict[str, str] = field(default_factory=dict)  # fiscal year -> where its figures came from
     manual_key: str | None = None  # where your typed-in years are saved (ISIN or ticker)
     year_end_mmdd: str = "12-31"
+    price_source: str = "Yahoo Finance"  # shown in the page header
 
     @property
     def price(self) -> float | None:

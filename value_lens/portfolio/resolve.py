@@ -90,3 +90,62 @@ class Resolver:
         if not hit.get("symbol"):
             return Resolution(None, None, "not found")
         return Resolution(hit["symbol"], hit.get("quoteType"), "Yahoo search")
+
+
+class StrictResolver:
+    """ISIN -> ticker without Yahoo Finance (strict-terms mode).
+
+    European shares are analysed by ISIN, so ESMA's register only has to say
+    what the ISIN is (share, fund, bond). For US ISINs, GLEIF gives the
+    company's name and SEC's list its ticker. Companies with several share
+    classes (BRK-A, BRK-B) need the ticker set under Fix tickers.
+    """
+
+    def __init__(self, cache: DiskCache | None = None, user_agent: str = "", overrides: dict | None = None,
+                 registers=None):
+        from ..data.registers import Registers
+
+        self.cache = cache or DiskCache(config.CACHE_DIR)
+        self.user_agent = user_agent
+        self.overrides = read_overrides() if overrides is None else overrides
+        self.registers = registers or Registers(self.cache)
+
+    def resolve(self, isin: str, demo: bool = False) -> Resolution:
+        from ..data.registers import RegisterError, quote_type
+
+        isin = isin.strip().upper()
+        if demo:
+            hit = DEMO_ISINS.get(isin)
+            return Resolution(hit[0], hit[1], "demo") if hit else Resolution(None, None, "not found")
+        if isin in self.overrides and isin.startswith("US"):
+            return Resolution(self.overrides[isin], "EQUITY", "your list")
+        if isin.startswith("US"):
+            return self._us(isin)
+        try:
+            inst = self.registers.instrument(isin)
+        except RegisterError:
+            return Resolution(None, None, "search failed")
+        if not inst:
+            return Resolution(None, None, "not found")
+        return Resolution(isin, quote_type(inst["cfi"]), "ESMA register")
+
+    def _us(self, isin: str) -> Resolution:
+        from ..data import DataError, europe
+        from ..data.edgar import EdgarClient
+
+        try:
+            lei = europe.lookup_lei(isin, self.cache)
+            if not lei:
+                return Resolution(None, None, "not found")
+            client = EdgarClient(self.user_agent, self.cache)
+            hit = client.find_by_name([lei[1]])
+            if not hit:
+                return Resolution(None, None, "not found")
+            tickers = sorted({x.ticker for x in client.company_list() if x.cik == hit[0]})
+        except DataError:
+            return Resolution(None, None, "search failed")
+        except Exception:
+            return Resolution(None, None, "search failed")
+        if len(tickers) != 1:  # none, or several share classes: ask the user
+            return Resolution(None, None, "several share classes" if tickers else "not found")
+        return Resolution(tickers[0], "EQUITY", "SEC list")

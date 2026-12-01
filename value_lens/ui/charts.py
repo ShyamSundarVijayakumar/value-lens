@@ -49,11 +49,13 @@ def _empty(title: str, message: str) -> go.Figure:
     return _style(fig, title, height=220, legend=False)
 
 
-def _hline(fig: go.Figure, y: float, label: str, dash: str = "dash", color: str = t.AXIS) -> None:
+def _hline(fig: go.Figure, y: float, label: str, dash: str = "dash", color: str = t.AXIS,
+           below: bool = False) -> None:
+    """A reference line with its label just above it (or just below, to keep two close labels apart)."""
     fig.add_hline(y=y, line=dict(color=color, width=1.25, dash=dash),
                   annotation=dict(text=label, font=dict(color=t.LABEL, size=11.5), xanchor="left", x=0,
-                                  yanchor="bottom"),
-                  annotation_position="top left")
+                                  yanchor="top" if below else "bottom"),
+                  annotation_position="bottom left" if below else "top left")
 
 
 def eps_chart(annual: pd.DataFrame, cur: str = "USD") -> go.Figure:
@@ -99,9 +101,13 @@ def pe_chart(history: pd.DataFrame, current_pe: float | None, price_date: pd.Tim
                         text=[f"Today {current_pe:.1f}"], textposition="bottom center",
                         textfont=dict(color=t.ACCENT, size=12.5),
                         hovertemplate="Today: P/E %{y:.1f} on latest annual EPS<extra></extra>")
-    _hline(fig, 15, "Graham's limit: 15")
     median = float(h["pe"].median())
-    _hline(fig, median, f"Median {median:.1f}", dash="dot", color=t.LINE)
+    # When the two lines are close, the labels would overlap: put the higher line's label
+    # above it and the lower one's below it.
+    values = list(h["pe"]) + [15.0] + ([current_pe] if current_pe else [])
+    close = abs(median - 15) < 0.08 * max(max(values) - min(values), 1.0)
+    _hline(fig, 15, "Graham's limit: 15", below=close and median > 15)
+    _hline(fig, median, f"Median {median:.1f}", dash="dot", color=t.LINE, below=close and median <= 15)
     fig.update_xaxes(type="date")
     return _style(fig, title, y_title="Price / earnings", legend=False)
 

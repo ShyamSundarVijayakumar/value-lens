@@ -110,7 +110,7 @@ def parse_firds(payload: dict, today: str | None = None) -> list[ShareLine]:
     for d in docs:
         isin = _first(d.get("isin")).strip().upper()
         cfi = _first(d.get("gnr_cfi_code")).strip().upper()
-        if not ISIN_RE.match(isin) or cfi[:2] not in ("ES", "EP"):
+        if not ISIN_RE.match(isin) or cfi[:2] not in ("ES", "EP"):  # shares only
             continue
         g = groups.setdefault(isin, {"names": Counter(), "leis": Counter(), "curs": Counter(), "mics": set(),
                                      "live": False, "pref": cfi.startswith("EP")})
@@ -139,6 +139,33 @@ def parse_firds(payload: dict, today: str | None = None) -> list[ShareLine]:
             preference=g["pref"],
         ))
     return lines
+
+
+def parse_firds_instrument(payload: dict) -> dict | None:
+    """Any instrument (share, fund, bond...) by ISIN: its CFI code, name, currency and issuer."""
+    docs = payload["response"]["docs"]
+    if not isinstance(docs, list):
+        raise ValueError("FIRDS docs isn't a list")
+    if not docs:
+        return None
+    pick = lambda field: Counter(_first(d.get(field)).strip() for d in docs if _first(d.get(field)).strip())  # noqa: E731
+    cfi, name, cur, lei = (pick(f) for f in ("gnr_cfi_code", "gnr_full_name", "gnr_notional_curr_code", "lei"))
+    top = lambda c: c.most_common(1)[0][0] if c else ""  # noqa: E731
+    return {"cfi": top(cfi).upper(), "name": top(name), "currency": top(cur).upper(), "lei": top(lei).upper()}
+
+
+def quote_type(cfi: str) -> str:
+    """ISO 10962 category -> the security types the portfolio page uses."""
+    cfi = (cfi or "").upper()
+    if cfi[:2] in ("ES", "EP", "EC", "EF"):
+        return "EQUITY"
+    if cfi[:2] == "CE":
+        return "ETF"
+    if cfi[:1] == "C":
+        return "MUTUALFUND"
+    if cfi[:1] == "D":
+        return "BOND"
+    return "OTHER" if cfi else ""
 
 
 def parse_gleif_records(payload: dict) -> list[Entity]:
@@ -236,6 +263,18 @@ class Registers:
             return []
         query = f"lei:({' OR '.join(leis)}) AND {SHARES}"
         return self._get("esma", FIRDS_URL, {"q": query, "fl": FIRDS_FIELDS, "rows": 400, "wt": "json"}, parse_firds)
+
+    def instrument(self, isin: str) -> dict | None:
+        """What ESMA's register says about one ISIN (cached for a month)."""
+        isin = isin.strip().upper()
+        ck = f"firds:isin:{isin}"
+        hit = self.cache.get(ck, ENTITY_MAX_AGE)
+        if hit is not None:
+            return hit or None
+        found = self._get("esma", FIRDS_URL, {"q": f"isin:{isin}", "fl": FIRDS_FIELDS, "rows": 50, "wt": "json"},
+                          parse_firds_instrument)
+        self.cache.set(ck, found or {})
+        return found
 
     # GLEIF
     def entities(self, leis: list[str]) -> dict[str, Entity]:

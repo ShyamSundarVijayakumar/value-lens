@@ -11,11 +11,13 @@ from .. import config, health, watchlist
 from ..analysis import analyze
 from ..analysis.verdict import verdict
 from ..data import DataError
+from ..data import official
 from ..data.demo import DEMO_TICKERS
+from ..data.loader import OFFICIAL
 from ..data.models import ISIN_RE, fiscal_labels
 from . import charts, search_box
 from . import components as ui
-from .shared import _keep, fmt_day, html, load, settings_panel, show_chart
+from .shared import _keep, fmt_day, get_company, html, load, settings_panel, show_chart
 
 
 def _apply_open_request() -> None:
@@ -54,6 +56,22 @@ def _watch_row(cd) -> None:
         if item is not None:
             added = fmt_day(item.added)
             st.page_link(WATCHLIST, label=f"On your watchlist since {added}" if added else "On your watchlist")
+
+
+def _symbol_form(isin: str) -> None:
+    """Let you tell Value Lens which Alpha Vantage listing to price a European share with."""
+    with st.columns([2, 3])[0], st.form("av_symbol", border=False):
+        symbol = st.text_input("Alpha Vantage symbol", placeholder="For example SAP.DEX or SHEL.LON",
+                               help="The symbol Alpha Vantage uses for the share's home listing: the local ticker, "
+                                    "a dot, and the exchange (DEX for XETRA, LON for London, PAR for Paris, AMS for "
+                                    "Amsterdam). Saved in data/alphavantage_symbols.csv on your computer.")
+        if st.form_submit_button("Use this symbol"):
+            if official.valid_symbol(symbol):
+                official.set_symbol_override(isin, symbol)
+                get_company.clear()
+                st.rerun()
+            else:
+                st.error("That doesn't look like a symbol. Use letters, digits, dots or dashes, e.g. SAP.DEX.")
 
 
 def render() -> None:
@@ -102,15 +120,22 @@ def render() -> None:
     holder = st.empty()
     if not demo:
         european = ISIN_RE.match(active.strip().upper()) and not active.strip().upper().startswith("US")
+        strict = settings.price_source == OFFICIAL
+        price_from = ("Alpha Vantage" if european else "Tiingo") if strict else "Yahoo Finance"
         holder.html(ui.loading(
             f"Fetching {active.upper()}",
-            "Reading the company's annual reports (SEC, EU filings database) and Yahoo Finance prices. A European "
+            f"Reading the company's annual reports (SEC, EU filings database) and {price_from} prices. A European "
             "company's first look can take up to a minute; after that it comes from the local cache."
             if european else
-            "Reading annual reports from SEC EDGAR and prices from Yahoo Finance. The first look at a company takes "
+            f"Reading annual reports from SEC EDGAR and prices from {price_from}. The first look at a company takes "
             "a few seconds; after that it comes from the local cache."))
     try:
-        cd = load(active, demo, settings.user_agent)
+        cd = load(active, demo, settings.user_agent, settings.price_source)
+    except official.SymbolNotFound as exc:
+        holder.empty()
+        html(ui.callouts([str(exc)], "warn"))
+        _symbol_form(exc.isin)
+        return
     except DataError as exc:
         holder.empty()
         html(ui.callouts([str(exc)], "error"))
