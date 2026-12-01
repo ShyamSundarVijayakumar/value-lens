@@ -20,8 +20,9 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
   says so on the card.
 - **Margin of safety**, the Chapter 11 growth formula, the net-net test and a recent-IPO flag (Chapter 6).
 - **Charts** of EPS, P/E history, revenue and free cash flow, debt, current ratio, dividends and price.
-- **US and European stocks.** US companies by ticker; European ones by ISIN, in their own currency (€, £,
-  DKK, SEK, CHF, ...).
+- **Smart search.** Type a company name, ticker or ISIN and pick the listing: US companies from SEC's own list
+  (searched on your computer), European ones from the official ESMA and GLEIF registers. Each is analysed in
+  its own currency (€, £, DKK, SEK, CHF, ...).
 - **Add older years yourself** from a company's annual report when the free sources stop short; your
   entries are saved locally and take priority.
 
@@ -33,6 +34,8 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
   not scored, with the reason shown.
 
 ![Portfolio page with a fictional demo portfolio](docs/screenshot-portfolio.png)
+
+![Smart search showing Novo Nordisk's US and Copenhagen listings](docs/screenshot-search.png)
 
 Both pages have a **demo mode** with fictional data, so the app works without internet. Light and dark
 themes are in the ⋮ menu at the top right.
@@ -54,8 +57,8 @@ cp .env.example .env        # Windows: copy .env.example .env
 streamlit run app.py
 ```
 
-The app opens at http://localhost:8501. Try `KO`, `JNJ` or `MSFT`, a European ISIN such as
-`DK0062498333` (Novo Nordisk), or switch on demo mode.
+The app opens at http://localhost:8501. Type a name such as *Coca-Cola* or *Novo Nordisk*, a ticker such as
+`JNJ`, or an ISIN such as `DE0007164600` (SAP), or switch on demo mode.
 
 Run the tests with `pytest`.
 
@@ -75,23 +78,30 @@ Your corrections are saved in `data/isin_tickers.csv`, which Git ignores.
 
 | Data | Source | Notes |
 |---|---|---|
-| Annual financial statements | [SEC EDGAR XBRL API](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) | Free and official. SEC asks for a name and email in each request. History starts around 2009. |
+| Annual financial statements; US company list | [SEC EDGAR](https://www.sec.gov/search-filings/edgar-application-programming-interfaces) | Free and official. SEC asks for a name and email in each request. History starts around 2009. |
 | European annual reports (ESEF) | [filings.xbrl.org](https://filings.xbrl.org) | Free. Official digital reports from EU/EEA-listed companies, from about 2020. |
-| ISIN to company ID (LEI) | [GLEIF](https://www.gleif.org) | Free, official. Used to find a company's EU reports. |
-| Prices, dividends, splits, ISIN search, recent statements | Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance) | Unofficial. Yahoo's data is for personal use, so each user downloads it on their own machine. |
+| European shares by name | [ESMA FIRDS](https://registers.esma.europa.eu) | Free, official register of every share traded in the EU. |
+| Company names and IDs (LEI) | [GLEIF](https://www.gleif.org) | Free, official, public domain. |
+| Exchange rates | [ECB](https://data.ecb.europa.eu) | Free, official euro reference rates (Source: ECB statistics). |
+| Prices, dividends, splits, ISIN to ticker, recent statements | Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance) | Unofficial. Yahoo's data is for personal use, so each user downloads it on their own machine. |
 
 For each year and figure the app uses, in order: your own entries, SEC filings, EU annual reports, then
 Yahoo. The Data tab shows where each year came from.
 
-Downloaded data is cached in `.cache/` (ignored by Git) and never committed.
+Downloaded data is cached in `.cache/` (ignored by Git) and never committed. [DATA_SOURCES.md](DATA_SOURCES.md)
+lists each source's terms and exactly what the app sends to it.
+
+**Watching the sources.** If a source starts refusing requests or changes its data format, a banner appears in
+the app, and **Data sources** in the sidebar shows each source's status. Once a week the *Terms watch* workflow
+checks every source's terms page and opens a GitHub issue if one changed, so you get an email.
 
 ## Limits
 
 - European history is short in free data: about 5-7 years from EU reports (more for companies that also
   report to the SEC, such as SAP or Novo Nordisk), and 4-5 years from Yahoo for Swiss and UK companies.
   Add older years by hand for the full 10-year tests.
-- When a company reports in a different currency from its share price, figures are converted at today's
-  exchange rate, so older years are approximate.
+- When a company reports in a different currency from its share price, figures are converted at the latest
+  ECB reference rate, so older years are approximate.
 - The Graham Number is strict: many good modern companies come out as overvalued by it.
 - Banks and insurers don't report current assets, so the financial-condition test shows "Can't judge".
 - XBRL tags vary between companies. The Data tab lists which tag fed each figure; check anything surprising

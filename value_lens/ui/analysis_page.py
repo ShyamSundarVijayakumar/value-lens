@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import os
+
 import pandas as pd
 import streamlit as st
 
-from .. import config
+from .. import config, health
 from ..analysis import analyze
 from ..analysis.verdict import verdict
 from ..data import DataError
 from ..data.demo import DEMO_TICKERS
 from ..data.models import ISIN_RE, fiscal_labels
-from . import charts
+from . import charts, search_box
 from . import components as ui
 from .shared import _keep, html, load, settings_panel, show_chart
 
@@ -27,7 +29,8 @@ def _apply_open_request() -> None:
     if demo:
         ss["demo_ticker"] = ss["_w_demo_ticker"] = ticker
     else:
-        ss["active"] = ss["_w_typed"] = ticker
+        ss["active"] = ticker
+        search_box.reset()
 
 
 def render() -> None:
@@ -44,36 +47,28 @@ def render() -> None:
     # widget values when you change page, so they're refilled from the plain keys.
     ss.setdefault("_w_demo_on", ss["demo_on"])
     ss.setdefault("_w_demo_ticker", ss["demo_ticker"])
-    ss.setdefault("_w_typed", ss["active"])
 
     with st.sidebar:
         st.caption("Benjamin Graham's tests and a plain verdict on value, using today's numbers.")
         demo = st.toggle("Demo mode", key="_w_demo_on", on_change=_keep, args=("demo_on",),
-                         help="Two fictional companies so you can explore without an internet connection.")
+                         help="Three fictional companies so you can explore without an internet connection.")
         if demo:
             options = list(DEMO_TICKERS)
             active = st.selectbox("Sample company", options, key="_w_demo_ticker", on_change=_keep,
                                   args=("demo_ticker",),
                                   format_func=lambda k: DEMO_TICKERS[k])
-            st.caption("Demo mode only has these fictional companies. Turn it off to look up real ones, "
-                       "such as KO, JNJ or an ISIN.")
+            st.caption("Demo mode only has these fictional companies. Turn it off to search real ones by name, "
+                       "ticker or ISIN.")
         else:
-            with st.form("lookup", border=False):
-                # A fixed key keeps this the same box between searches. Without it,
-                # Streamlit rebuilt the box after each search and lost the next entry.
-                typed = st.text_input("Ticker or ISIN", key="_w_typed",
-                                      placeholder="KO, MSFT, or an ISIN such as DE0007164600",
-                                      help="US stocks: the ticker. European stocks: the ISIN, which you'll find "
-                                           "in your broker app or on the company's investor page.")
-                if st.form_submit_button("Analyze", type="primary", width="stretch"):
-                    ss["active"] = typed.strip()
-                    ss["from_portfolio"] = False
+            search_box.search_panel(ss.get("user_agent") or os.getenv("SEC_USER_AGENT", ""))
             active = ss["active"]
         settings = settings_panel()
         st.caption("For learning only. Not financial advice.")
 
     if ss.get("from_portfolio"):
         st.page_link(PORTFOLIO, label="Back to My portfolio")
+    if not demo:
+        html(ui.source_alerts(health.problems()))
 
     if not active:
         html(ui.EMPTY_STATE)

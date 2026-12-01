@@ -140,6 +140,19 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .gl-callout.error {{ background: color-mix(in srgb, var(--vl-bad) 8%, transparent); border-color: color-mix(in srgb, var(--vl-bad) 40%, transparent); }}
 .gl-callout.error .ic {{ color: var(--vl-bad); }}
 .gl-stack {{ display: flex; flex-direction: column; gap: 8px; margin-bottom: 18px; }}
+.gl-callout a {{ color: inherit; font-weight: 600; text-underline-offset: 2px; }}
+
+/* Data sources list in the sidebar */
+.gl-sources {{ display: flex; flex-direction: column; gap: 12px; font-size: 0.86rem; margin: 2px 0 6px 0; }}
+.gl-source {{ display: grid; grid-template-columns: 8px 1fr; column-gap: 10px; align-items: baseline; line-height: 1.35; }}
+.gl-source .dot {{ width: 8px; height: 8px; border-radius: 50%; transform: translateY(-1px);
+  background: color-mix(in srgb, currentColor 30%, transparent); }}
+.gl-source .dot.good {{ background: var(--vl-good); }}
+.gl-source .dot.warn {{ background: var(--vl-warn); }}
+.gl-source .dot.bad {{ background: var(--vl-bad); }}
+.gl-source a {{ color: inherit; font-weight: 600; text-decoration: none; }}
+.gl-source a:hover, .gl-source a:focus-visible {{ text-decoration: underline; }}
+.gl-source .st, .gl-source .use {{ grid-column: 2; color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.8rem; }}
 
 .gl-section {{ font-family: {t.FONT_SERIF}; font-size: 1.9rem; margin: 8px 0 4px 0; font-weight: 400; }}
 .gl-section-sub {{ color: color-mix(in srgb, currentColor 68%, transparent); font-size: 0.95rem; margin-bottom: 16px; max-width: 72ch; }}
@@ -217,6 +230,41 @@ def callouts(messages: list[str], kind: str = "note") -> str:
     items = "".join(f'<div class="gl-callout {kind}"><span class="ic">{icon}</span><span>{_e(m)}</span></div>'
                     for m in messages)
     return f'<div class="gl-stack">{items}</div>'
+
+
+def source_alerts(problems) -> str:
+    """Banner for data sources that refused, changed format or keep throttling (see health.py)."""
+    if not problems:
+        return ""
+    items = "".join(
+        f'<div class="gl-callout warn" role="status"><span class="ic">!</span><span>{_e(p.message)} '
+        f'<a href="{_e(p.source.terms_url)}" target="_blank" rel="noopener">Read its terms</a></span></div>'
+        for p in problems)
+    return f'<div class="gl-stack">{items}</div>'
+
+
+SOURCE_STATES = {
+    "ok": ("answering normally", "good"),
+    "unused": ("not used yet", ""),
+    "offline": ("unreachable last time", "warn"),
+    "error": ("errored last time", "warn"),
+    "throttled": ("asked us to slow down", "warn"),
+    "refused": ("refusing requests", "bad"),
+    "format": ("answer format changed", "bad"),
+}
+
+
+def source_status(rows) -> str:
+    """Each outside source, what it's for, and how its last answer went."""
+    items = []
+    for src, status, _last_ok in rows:
+        word, cls = SOURCE_STATES.get(status, (status, ""))
+        items.append(
+            f'<div class="gl-source" role="listitem"><span class="dot {cls}" aria-hidden="true"></span>'
+            f'<a href="{_e(src.terms_url)}" target="_blank" rel="noopener" title="Terms of use">{_e(src.name)}</a>'
+            f'<span class="st {cls}">{_e(word.capitalize())}</span><span class="use">Used for {_e(src.used_for)}</span>'
+            f'</div>')
+    return f'<div class="gl-sources" role="list">{"".join(items)}</div>'
 
 
 def score_panel(a: Analysis) -> str:
@@ -386,10 +434,10 @@ def fmt_money(x: float | None, cur: str = "USD") -> str:
 EMPTY_STATE = """
 <div class="gl-empty">
   <h1>Would Benjamin Graham buy this stock?</h1>
-  <p>Enter a US ticker in the sidebar. Value Lens runs the seven tests from Chapter 14 of
-  <i>The Intelligent Investor</i> on the company's SEC filings, shows how far the price sits from
-  Graham's limits, and tells you when there isn't enough history to be sure.</p>
-  <p>No connection or no SEC contact set up yet? Turn on demo mode to explore with two fictional companies.</p>
+  <p>Find a company in the sidebar by name, ticker or ISIN. Value Lens runs the seven tests from Chapter 14 of
+  <i>The Intelligent Investor</i> on its annual reports, shows how far the price sits from Graham's limits,
+  and tells you when there isn't enough history to be sure.</p>
+  <p>No connection or no SEC contact set up yet? Turn on demo mode to explore with three fictional companies.</p>
 </div>"""
 
 PORTFOLIO_EMPTY = """
@@ -402,8 +450,10 @@ PORTFOLIO_EMPTY = """
 
 FOOTER = """
 <div class="gl-footer">For learning only. This is not financial advice, and the figures come with no warranty:
-check anything important against the company's own filings. Fundamentals from SEC EDGAR; prices and dividends
-from Yahoo Finance via yfinance, for personal use.</div>"""
+check anything important against the company's own filings. Annual figures from SEC EDGAR and EU annual reports
+(filings.xbrl.org); company search from SEC, ESMA FIRDS and GLEIF; exchange rates: Source: ECB statistics; prices
+and dividends from Yahoo Finance via yfinance, for personal use.</div>"""
 
 __all__ = ["CSS", "hero", "callouts", "score_panel", "margin_panel", "card_grid", "section", "tiles",
-           "fmt_x", "fmt_money", "money", "EMPTY_STATE", "PORTFOLIO_EMPTY", "FOOTER", "page_header", "verdict_pill"]
+           "fmt_x", "fmt_money", "money", "EMPTY_STATE", "PORTFOLIO_EMPTY", "FOOTER", "page_header", "verdict_pill",
+           "source_alerts", "source_status"]

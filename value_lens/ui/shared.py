@@ -64,6 +64,13 @@ def settings_panel() -> Settings:
                   on_change=_keep, args=("log_price",),
                   help="On a log scale a rise from $10 to $20 looks as big as $100 to $200, since both are +100%. "
                        "Best for long histories. Turn off to see plain dollar amounts.")
+    with st.expander("Data sources"):
+        from .. import health
+        from . import components
+
+        html(components.source_status(health.overview()))
+        st.caption("Names link to each source's terms of use. DATA_SOURCES.md in the project explains what is "
+                   "sent where. Nothing about you is collected.")
     st.caption("Light or dark look: open the ⋮ menu at the top right.")
     return Settings(ss["user_agent"], ss["min_rev_m"] * 1_000_000, ss["log_price"])
 

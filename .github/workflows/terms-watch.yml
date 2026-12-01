@@ -1,0 +1,66 @@
+name: Terms watch
+
+# Every Monday, check whether a data source changed its terms page.
+# If one did, open an issue (GitHub emails you). Page fingerprints are kept on
+# the terms-watch-state branch, so this never commits to main.
+on:
+  schedule:
+    - cron: "17 3 * * 1"  # Mondays 03:17 UTC
+  workflow_dispatch:  # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write  # save the fingerprints on the terms-watch-state branch
+  issues: write  # open an issue when something changed
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: Load last week's fingerprints
+        run: |
+          if git fetch --depth=1 origin terms-watch-state; then
+            git show FETCH_HEAD:fingerprints.json > "$RUNNER_TEMP/fingerprints.json"
+          else
+            echo '{}' > "$RUNNER_TEMP/fingerprints.json"
+          fi
+
+      - name: Check each source's terms page
+        id: check
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}  # optional repository secret: "Your Name you@example.com"
+        run: python tools/terms_watch.py --state "$RUNNER_TEMP/fingerprints.json" --report "$RUNNER_TEMP/report.md"
+
+      - name: Open an issue
+        if: steps.check.outputs.alert == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh label create terms-watch --color D93F0B --description "A data source's terms page changed" || true
+          gh issue create --title "Data source terms changed ($(date -u +%Y-%m-%d))" \
+            --body-file "$RUNNER_TEMP/report.md" --label terms-watch
+
+      - name: Save this week's fingerprints
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth=1 origin terms-watch-state; then
+            git switch -c terms-watch-state FETCH_HEAD
+          else
+            git switch --orphan terms-watch-state
+          fi
+          cp "$RUNNER_TEMP/fingerprints.json" fingerprints.json
+          git add fingerprints.json
+          if git diff --cached --quiet; then
+            echo "Nothing new to save."
+          else
+            git commit -m "Terms watch: fingerprints of $(date -u +%Y-%m-%d)"
+            git push origin terms-watch-state
+          fi

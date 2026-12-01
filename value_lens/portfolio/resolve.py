@@ -53,7 +53,13 @@ def _pick(quotes: list[dict], isin: str) -> dict | None:
 def yahoo_search(isin: str) -> list[dict]:
     import yfinance as yf
 
-    search = yf.Search(isin, max_results=8, news_count=0, lists_count=0, recommended=0)
+    from ..data.market import record_yahoo_error
+
+    try:
+        search = yf.Search(isin, max_results=8, news_count=0, lists_count=0, recommended=0)
+    except Exception as exc:
+        record_yahoo_error(exc)
+        raise
     return [{"symbol": q.get("symbol", ""), "quoteType": q.get("quoteType", ""), "exchange": q.get("exchange", "")}
             for q in (search.quotes or [])]
 

@@ -20,6 +20,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import requests
 
+from .. import health
 from ..cache import DiskCache
 from .edgar import IFRS_TAGS_USED
 
@@ -42,8 +43,8 @@ class SourceBusy(Exception):
 class _Polite:
     """At most one request every `gap` seconds per service, with a short back-off on 429."""
 
-    def __init__(self, session: requests.Session, gap: float):
-        self.session, self.gap, self.last = session, gap, 0.0
+    def __init__(self, session: requests.Session, gap: float, source: str = "xbrl"):
+        self.session, self.gap, self.last, self.source = session, gap, 0.0, source
 
     def get(self, url: str, timeout: int = 60) -> requests.Response:
         for attempt in range(3):
@@ -51,7 +52,13 @@ class _Polite:
             if wait > 0:
                 time.sleep(wait)
             self.last = time.monotonic()
-            resp = self.session.get(url, timeout=timeout)
+            try:
+                resp = self.session.get(url, timeout=timeout)
+            except requests.RequestException as exc:
+                health.record(self.source, health.OFFLINE, exc.__class__.__name__)
+                raise
+            if resp.status_code != 404:  # 404 = no data for this company, not a problem with the service
+                health.record_http(self.source, resp.status_code)
             if resp.status_code != 429:
                 return resp
             time.sleep(8 * (attempt + 1))
@@ -73,10 +80,19 @@ def lookup_lei(isin: str, cache: DiskCache, getter=None) -> tuple[str, str] | No
     hit = cache.get(key, LEI_MAX_AGE)
     if hit is None:
         get = getter or _session().get
-        resp = get(GLEIF_URL.format(isin=isin), timeout=30)
+        try:
+            resp = get(GLEIF_URL.format(isin=isin), timeout=30)
+        except requests.RequestException as exc:
+            health.record("gleif", health.OFFLINE, exc.__class__.__name__)
+            raise
+        health.record_http("gleif", resp.status_code)
         resp.raise_for_status()
-        data = resp.json().get("data") or []
-        hit = {"lei": data[0]["id"], "name": data[0]["attributes"]["entity"]["legalName"]["name"]} if data else {}
+        try:
+            data = resp.json().get("data") or []
+            hit = {"lei": data[0]["id"], "name": data[0]["attributes"]["entity"]["legalName"]["name"]} if data else {}
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            health.record("gleif", health.FORMAT, "LEI record layout changed")
+            raise
         cache.set(key, hit)
     return (hit["lei"], hit["name"]) if hit.get("lei") else None
 

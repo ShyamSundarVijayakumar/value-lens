@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0
+- Smart search: type a company name, ticker or ISIN and pick the listing. US companies come from SEC's
+  company list, searched on your computer; European shares from the ESMA FIRDS and GLEIF registers.
+- Exchange rates now come from the European Central Bank (official reference rates) instead of Yahoo.
+- Data-source health: a banner appears if a source refuses requests, keeps throttling, or changes its data
+  format; **Data sources** in the sidebar shows each source's status and links to its terms.
+- Weekly terms watch on GitHub Actions: opens an issue when a source's terms page changes.
+- New DATA_SOURCES.md: every source, its terms, and what the app sends to it.
+- Clearer message when Yahoo Finance can't be reached; demo mode text says three companies.
+
 ## 0.4.0
 - European stocks: enter an ISIN (or open a holding from My portfolio) to analyse any European company in
   its own currency.

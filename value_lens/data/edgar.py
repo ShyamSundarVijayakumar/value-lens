@@ -16,11 +16,12 @@ from typing import Any
 import pandas as pd
 import requests
 
-from .. import config
+from .. import config, health
 from ..cache import DiskCache
 from .models import ANNUAL_COLUMNS, DataError
 
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
+EXCHANGE_LIST_URL = "https://www.sec.gov/files/company_tickers_exchange.json"  # adds the exchange
 FACTS_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
 
 ANNUAL_FORMS = {"10-K", "10-K/A", "10-KT", "10-KT/A", "20-F", "20-F/A", "40-F", "40-F/A",
@@ -171,17 +172,36 @@ class EdgarClient:
         try:
             resp = self.session.get(url, timeout=30)
         except requests.RequestException as exc:
+            health.record("sec", health.OFFLINE, exc.__class__.__name__)
             raise DataError(f"Couldn't reach SEC EDGAR ({exc.__class__.__name__}). Check your internet connection.") from exc
         if resp.status_code == 404:
+            health.record("sec", health.OK)  # the service answered; it just has no data for this company
             raise DataError("SEC EDGAR has no XBRL financial data for this company.")
+        if resp.status_code != 200:
+            health.record_http("sec", resp.status_code)
         if resp.status_code == 403:
             raise DataError(
                 "SEC EDGAR refused the request. Make sure SEC_USER_AGENT contains your name and a real email."
             )
         resp.raise_for_status()
-        data = resp.json()
+        try:
+            data = resp.json()
+        except ValueError as exc:
+            health.record("sec", health.FORMAT, "response wasn't JSON")
+            raise DataError("SEC EDGAR sent something other than data. Try again later.") from exc
+        health.record("sec", health.OK)
         self.cache.set(url, data)
         return data
+
+    def company_list(self) -> list:
+        """Every US-listed ticker with its company and exchange (see directory.py)."""
+        from .directory import parse_listings  # here to avoid an import loop
+
+        try:
+            return parse_listings(self._get_json(EXCHANGE_LIST_URL, config.TICKER_LIST_MAX_AGE))
+        except (DataError, ValueError, KeyError, TypeError):
+            # The plainer list without exchanges, which lookup() already relies on.
+            return parse_listings(self._get_json(TICKERS_URL, config.TICKER_LIST_MAX_AGE))
 
     def lookup(self, ticker: str) -> tuple[int, str]:
         """Return (CIK, company name) for a ticker."""

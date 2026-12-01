@@ -1,112 +1,117 @@
-"""Developer tool: collect sample responses from the official sources planned for
-smart search (v0.5), so it can be built and tested against their real formats.
+"""Developer tool: check smart search and ECB rates against the real services.
+
+Runs the app's own search code for a few names, records each raw answer
+(shortened) and what the app made of it, and writes data/probe_search.json.
+If European search or exchange rates misbehave, send that file to whoever
+maintains the code. It holds only public reference data, plus nothing about
+you except that the SEC contact is replaced by "<your SEC contact>".
 
 Run from the project folder (with .venv active):
     python tools/probe_search.py
-
-Writes data/probe_search.json (public reference data only). Takes about a minute.
-Sources: GLEIF (company search, ISINs), ESMA FIRDS (instrument types),
-SEC (company list with exchanges), ECB (exchange rates).
+Takes about a minute.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import sys
+import tempfile
 import time
 from pathlib import Path
-from urllib.parse import quote
 
 import requests
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from value_lens.cache import DiskCache  # noqa: E402
+from value_lens.data import fx  # noqa: E402
+from value_lens.data.directory import UsDirectory  # noqa: E402
+from value_lens.data.edgar import EdgarClient  # noqa: E402
+from value_lens.data.registers import Registers  # noqa: E402
+from value_lens.data import search  # noqa: E402
+
 OUT = ROOT / "data" / "probe_search.json"
-
-QUERIES = ["nvid", "novo nord", "siemens", "berkshire", "nestl", "asml"]
-LEIS = {
-    "Novo Nordisk": "549300DAQ1CVT6CXN342",
-    "Siemens": "W38RGI023J3WT1HWRP32",
-    "ASML": "724500Y6DUVHQD6OXN27",
-}
-ISINS = ["DK0062498333", "DE0007236101", "NL0010273215", "CH0038863350"]
-
-s = requests.Session()
-s.headers["Accept"] = "application/json, application/vnd.api+json"
+TERMS = ["novo nord", "siemens", "nestle", "asml", "volkswagen", "shell", "coca cola", "berkshire"]
+LEIS = {"Siemens": ("W38RGI023J3WT1HWRP32", "DE"), "Novo Nordisk": ("549300DAQ1CVT6CXN342", "DK")}
 
 
-def grab(url, limit=6000, headers=None):
-    t0 = time.time()
-    try:
-        r = s.get(url, timeout=40, headers=headers or {})
-        body = r.text
+class Recorder(requests.Session):
+    """A requests session that keeps a short copy of every answer."""
+
+    def __init__(self, log: list):
+        super().__init__()
+        self.log = log
+        self.headers.update({"Accept": "application/json, application/vnd.api+json",
+                             "User-Agent": "Value Lens (personal, educational use)"})
+
+    def get(self, url, **kw):
+        t0 = time.time()
         try:
-            body = r.json()
-        except ValueError:
-            pass
-        text = json.dumps(body) if not isinstance(body, str) else body
-        return {"url": url, "status": r.status_code, "seconds": round(time.time() - t0, 2),
-                "content_type": r.headers.get("content-type"),
-                "body": body if len(text) <= limit else {"_truncated": True, "_preview": text[:limit]}}
-    except Exception as exc:
-        return {"url": url, "error": repr(exc)}
-    finally:
-        time.sleep(0.6)
+            r = super().get(url, **kw)
+        except Exception as exc:
+            self.log.append({"url": url, "params": kw.get("params"), "error": repr(exc)})
+            raise
+        self.log.append({"url": r.url, "status": r.status_code, "seconds": round(time.time() - t0, 2),
+                         "content_type": r.headers.get("content-type"), "body_start": r.text[:3000]})
+        time.sleep(0.5)  # polite
+        return r
 
 
-def main():
+def main() -> int:
     try:
         from dotenv import load_dotenv
         load_dotenv(ROOT / ".env")
     except ImportError:
         pass
     ua = os.getenv("SEC_USER_AGENT", "")
-    report = {"generated": time.strftime("%Y-%m-%d %H:%M"), "gleif": {}, "firds": {}, "sec": {}, "ecb": {}}
+    report: dict = {"generated": time.strftime("%Y-%m-%d %H:%M"), "registers_raw": [], "search": {},
+                    "listings": {}, "ecb": {}, "sec": {}}
+    cache = DiskCache(Path(tempfile.mkdtemp()))  # fresh, so every answer is really fetched
 
-    print("GLEIF company search...")
-    for q in QUERIES:
-        qq = quote(q)
-        report["gleif"][f"autocomplete:{q}"] = grab(
-            f"https://api.gleif.org/api/v1/autocompletions?field=fulltext&q={qq}")
-        report["gleif"][f"fuzzy:{q}"] = grab(
-            f"https://api.gleif.org/api/v1/fuzzycompletions?field=entity.legalName&q={qq}")
-        report["gleif"][f"records:{q}"] = grab(
-            f"https://api.gleif.org/api/v1/lei-records?filter[fulltext]={qq}&page[size]=5", limit=8000)
+    print("SEC company list...")
+    us = None
+    try:
+        listings = EdgarClient(ua, cache).company_list()
+        us = UsDirectory(listings)
+        report["sec"] = {"count": len(listings), "first": [x.__dict__ for x in listings[:3]]}
+    except Exception as exc:
+        report["sec"] = {"error": repr(exc)}
 
-    print("GLEIF ISINs per company...")
-    for name, lei in LEIS.items():
-        report["gleif"][f"isins:{name}"] = grab(
-            f"https://api.gleif.org/api/v1/lei-records/{lei}/isins?page[size]=50", limit=8000)
-
-    print("ESMA FIRDS instrument types...")
-    base = "https://registers.esma.europa.eu/solr/esma_registers_firds/select"
-    for isin in ISINS:
-        report["firds"][f"isin:{isin}"] = grab(f"{base}?q=isin:{isin}&wt=json&rows=5", limit=8000)
-    for name, lei in LEIS.items():
-        report["firds"][f"issuer:{name}"] = grab(
-            f"{base}?q=*:*&fq=lei:{lei}&wt=json&rows=10", limit=8000)
-        report["firds"][f"issuer2:{name}"] = grab(
-            f"{base}?q=gnr_issuer_lei:{lei}&wt=json&rows=10", limit=8000)
-    report["firds"]["schema_sample"] = grab(f"{base}?q=*:*&wt=json&rows=2", limit=8000)
-
-    if ua and "@" in ua:
-        print("SEC company list with exchanges...")
-        r = grab("https://www.sec.gov/files/company_tickers_exchange.json", limit=3000,
-                 headers={"User-Agent": ua, "Accept-Encoding": "gzip, deflate"})
-        report["sec"]["company_tickers_exchange"] = r
-    else:
-        report["sec"]["error"] = "SEC_USER_AGENT not set in .env"
+    print("European search (ESMA FIRDS + GLEIF)...")
+    reg = Registers(cache, Recorder(report["registers_raw"]), timeout=30)
+    for term in TERMS:
+        search._eu_down_until = 0.0  # try every term, even after a failure
+        try:
+            report["search"][term] = [s.label for s in search.suggest(term, us, reg, "no SEC list")]
+        except Exception as exc:
+            report["search"][term] = {"error": repr(exc)}
+        print(f"  {term}: {report['search'][term]}")
+    for name, (lei, country) in LEIS.items():
+        try:
+            report["listings"][name] = reg.listings_for(lei, country)
+        except Exception as exc:
+            report["listings"][name] = {"error": repr(exc)}
 
     print("ECB exchange rates...")
-    report["ecb"]["usd"] = grab(
-        "https://data-api.ecb.europa.eu/service/data/EXR/D.USD.EUR.SP00.A?lastNObservations=2&format=jsondata")
-    report["ecb"]["several"] = grab(
-        "https://data-api.ecb.europa.eu/service/data/EXR/D.USD+DKK+SEK+CHF+GBP.EUR.SP00.A"
-        "?lastNObservations=1&format=csvdata")
+    try:
+        r = requests.get(fx.ECB_URL, timeout=30, headers={"Accept": "text/csv"})
+        report["ecb"]["status"] = r.status_code
+        report["ecb"]["body_start"] = r.text[:1500]
+        table = fx.parse_ecb_csv(r.text)
+        report["ecb"]["parsed"] = {"date": table["date"], "currencies": sorted(table["rates"])}
+        report["ecb"]["DKK_to_USD"] = fx._cross(table, "DKK", "USD")
+    except Exception as exc:
+        report["ecb"]["error"] = repr(exc)
 
+    text = json.dumps(report, indent=1, ensure_ascii=False)
+    if ua:
+        text = text.replace(ua, "<your SEC contact>")
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(report, indent=1, default=str), encoding="utf-8")
-    print(f"\nDone. Saved {OUT} ({OUT.stat().st_size / 1e3:.0f} KB). Please upload this file in the chat.")
+    OUT.write_text(text, encoding="utf-8")
+    print(f"\nWrote {OUT}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
