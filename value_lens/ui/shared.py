@@ -132,6 +132,8 @@ def summarize(ticker: str, demo: bool, user_agent: str, min_revenue: float, pric
         "name": cd.name,
         "score": a.score,
         "total": a.scored_total,
+        "ent_score": a.enterprising_score,
+        "ent_total": a.enterprising_total,
         "short_history": sum(1 for c in a.checks if c.warning),
         "verdict": vd.code,
         "verdict_label": vd.label,

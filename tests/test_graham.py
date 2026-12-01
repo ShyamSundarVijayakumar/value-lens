@@ -140,3 +140,49 @@ def test_no_annual_figures_does_not_crash():
     cd.annual = pd.DataFrame(columns=ANNUAL_COLUMNS, dtype="float64")
     a = analyze(cd)
     assert by_key(a)["stability"].status == NA
+
+
+
+# ------------------------------------------------------------------ enterprising investor (Ch. 15)
+
+def _ent(cd):
+    a = analyze(cd)
+    return a, {c.key: c for c in a.enterprising}
+
+
+def test_enterprising_tests_on_demo_company():
+    from value_lens.data.demo import load_demo
+
+    a, c = _ent(load_demo("DEMO"))
+    assert a.enterprising_total == 5 and a.enterprising_score == 4
+    assert [k for k in c] == ["e_condition", "e_stability", "e_dividend", "e_growth", "e_price"]
+    assert all(x.source == "Ch. 15" for x in a.enterprising)
+    assert c["e_price"].status == "fail" and "231% of net tangible assets" in c["e_price"].value
+    assert a.score == 5  # the defensive score is unchanged
+
+
+def test_enterprising_rules_at_their_limits():
+    from value_lens.analysis.graham import (_ent_earnings_growth, _ent_financial_condition,
+                                            _ent_price_to_tangible_assets, Valuation)
+
+    row = pd.Series({"current_assets": 150.0, "current_liabilities": 100.0, "lt_debt": 55.0})
+    assert _ent_financial_condition(row, 2025).status == "pass"  # 1.5x, debt exactly 110% of 50
+    assert _ent_financial_condition(row.replace(55.0, 56.0), 2025).status == "fail"
+    assert _ent_financial_condition(pd.Series({"current_assets": 149.0, "current_liabilities": 100.0,
+                                               "lt_debt": 0.0}), 2025).status == "fail"
+    eps = pd.Series([2.0, 1.0, -0.5, 1.5, 1.8, 2.1], index=pd.to_datetime([f"{y}-12-31" for y in range(2020, 2026)]))
+    growth = _ent_earnings_growth(eps)
+    assert growth.status == "pass" and "FY2025 vs 2.00 in FY2020" in growth.value and growth.warning is None
+    assert _ent_earnings_growth(eps.replace(2.1, 2.0)).status == "fail"  # equal isn't higher
+    assert _ent_price_to_tangible_assets(Valuation(price=11.9, tangible_bvps=10.0)).status == "pass"
+    assert _ent_price_to_tangible_assets(Valuation(price=12.0, tangible_bvps=10.0)).status == "fail"
+    assert _ent_price_to_tangible_assets(Valuation(price=5.0, tangible_bvps=-1.0)).status == "fail"
+
+
+def test_enterprising_handles_banks_and_short_history():
+    from value_lens.analysis.graham import _ent_earnings_growth, _ent_financial_condition
+
+    assert _ent_financial_condition(pd.Series({"lt_debt": 5.0}), 2025).status == "na"
+    short = pd.Series([1.0, 1.5, 2.0], index=pd.to_datetime(["2023-12-31", "2024-12-31", "2025-12-31"]))
+    check = _ent_earnings_growth(short)
+    assert check.status == "pass" and check.warning  # compared with the earliest year there is

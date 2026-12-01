@@ -25,3 +25,4 @@ YEARS_DIVIDEND_RECORD = 20
 
 # Listed for fewer years than this -> show the "recent IPO" flag.
 RECENT_IPO_YEARS = 5
+YEARS_ENTERPRISING = 5  # Ch. 15: no loss in the last 5 years; earnings above 5 years earlier

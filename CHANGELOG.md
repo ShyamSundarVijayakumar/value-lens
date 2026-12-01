@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+- Enterprising tab on Stock analysis: Graham's five Chapter 15 tests (financial condition, five years without a
+  loss, a current dividend, earnings above five years ago, price under 120% of net tangible assets), with
+  their own score and a side-by-side comparison with the defensive tests.
+- Watchlist and My portfolio show a defensive and an enterprising score for each company.
+- The top scorecard is now called "Defensive scorecard". The verdict is unchanged.
+
 ## 0.7.0
 - Strict-terms mode (Settings): prices from official APIs with your own free keys, and Yahoo Finance is never
   contacted. US prices, dividends and splits from Tiingo; European month-end prices and dividends from Alpha

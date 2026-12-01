@@ -14,6 +14,8 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
 - **Seven defensive-investor tests** (Chapter 14): size, financial condition, earnings stability, dividend
   record, earnings growth, P/E and price-to-assets. Each shows the rule, the company's number and what the
   result means.
+- **Five enterprising-investor tests** (Chapter 15), scored separately: looser on size and record, strict on
+  price (under 120% of net tangible assets), with a side-by-side comparison of the two sets.
 - **A plain verdict**: undervalued, fairly valued or overvalued, comparing the price with the Graham Number
   (within 15% either side counts as fair).
 - **Honest about missing history.** If a test needs 10 years and only 5 exist, it still runs on the 5 and
@@ -28,13 +30,13 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
 
 **Watchlist**
 - Add a company from its analysis (☆ Add to watchlist) or with the search box on the Watchlist page.
-- See every company's verdict, price, Graham score and your own note in one table.
+- See every company's verdict, price, defensive and enterprising scores and your own note in one table.
 - When a verdict changes, say from fairly valued to undervalued, the change is flagged for two weeks.
 - Saved in `data/watchlist.csv` on your computer only.
 
 **My portfolio**
 - Reads your `Consolidated_Portfolio_Positions.csv` (read only, never copied into this project).
-- Shows every holding with its value, gain, Graham score and verdict, plus value by verdict and by sector.
+- Shows every holding with its value, gain, defensive and enterprising scores and verdict, plus value by verdict and by sector.
 - Select a row to open that company's full analysis.
 - US and European stocks are scored; real estate, bonds, funds and anything without an ISIN are listed but
   not scored, with the reason shown.
@@ -42,6 +44,8 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
 ![Portfolio page with a fictional demo portfolio](docs/screenshot-portfolio.png)
 
 ![Smart search showing Novo Nordisk's US and Copenhagen listings](docs/screenshot-search.png)
+
+![Enterprising investor tests next to a comparison with the defensive tests](docs/screenshot-enterprising.png)
 
 ![Watchlist with three fictional companies and a flagged verdict change](docs/screenshot-watchlist.png)
 
@@ -123,9 +127,8 @@ checks every source's terms page and opens a GitHub issue if one changed, so you
 
 ## Roadmap
 
-1. Enterprising investor scorecard (Chapter 15)
-2. Market valuation page: CAPE against each market's own history
-3. India real estate: inflation-adjusted return calculator using CPI-IW
+1. Market valuation page: CAPE against each market's own history
+2. India real estate: inflation-adjusted return calculator using CPI-IW
 
 ## Licence
 

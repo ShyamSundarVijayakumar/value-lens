@@ -1,8 +1,9 @@
 """Benjamin Graham's tests from The Intelligent Investor (revised 1973 edition).
 
 The seven scored tests are the defensive investor's criteria from Chapter 14.
-Everything else (Chapter 5 P/E limits, Graham Number, net-net value, the
-Chapter 11 growth formula, listing age) is shown for context but not scored.
+The enterprising investor's five criteria from Chapter 15 are scored
+separately. Everything else (Chapter 5 P/E limits, Graham Number, net-net
+value, the Chapter 11 growth formula, listing age) is shown for context.
 
 When a test needs more years than the data covers, it is still calculated on
 what exists and carries a warning, so you can judge how much to trust it.
@@ -69,6 +70,7 @@ class Analysis:
     years_available: int
     listing_years: float | None
     notes: list[str] = field(default_factory=list)
+    enterprising: list[Check] = field(default_factory=list)  # Chapter 15, scored on their own
 
     @property
     def score(self) -> int:
@@ -77,6 +79,14 @@ class Analysis:
     @property
     def scored_total(self) -> int:
         return len(self.checks)
+
+    @property
+    def enterprising_score(self) -> int:
+        return sum(c.status == PASS for c in self.enterprising)
+
+    @property
+    def enterprising_total(self) -> int:
+        return len(self.enterprising)
 
 
 # ---------------------------------------------------------------- helpers
@@ -163,6 +173,14 @@ def analyze(cd: CompanyData, min_revenue: float = config.DEFAULT_MIN_REVENUE_USD
         _check_shareholder_yield(latest, v, cd, today),
     ]
 
+    enterprising = [
+        _ent_financial_condition(latest, fy, cd.currency),
+        _ent_earnings_stability(eps),
+        _ent_current_dividend(cd, today),
+        _ent_earnings_growth(eps),
+        _ent_price_to_tangible_assets(v, cd.currency),
+    ]
+
     pe_hist = _pe_history(annual, cd.prices)
     div_by_year = cd.dividends.groupby(cd.dividends.index.year).sum() if len(cd.dividends) else pd.Series(dtype="float64")
 
@@ -175,6 +193,7 @@ def analyze(cd: CompanyData, min_revenue: float = config.DEFAULT_MIN_REVENUE_USD
         years_available=len(eps),
         listing_years=listing_years,
         notes=list(cd.notes),
+        enterprising=enterprising,
     )
 
 
@@ -354,6 +373,102 @@ def _check_price_to_assets(v: Valuation) -> Check:
     meaning = ("The price is backed by a reasonable amount of assets." if ok
                else "Most of the price rests on future earnings rather than assets you could point to today.")
     return Check("pb", "Moderate price to assets", "Ch. 14", rule, value, PASS if ok else FAIL, meaning)
+
+
+# ---------------------------------------------------------------- the enterprising investor (Ch. 15)
+# Graham's criteria for an enterprising investor buying "secondary" companies:
+# looser than Chapter 14 on size, financial strength and record, but strict on
+# price, which must be close to the net tangible assets behind each share.
+
+def _ent_financial_condition(latest: pd.Series, fy: int | None, cur: str = "USD") -> Check:
+    title, src = "Financial condition", "Ch. 15"
+    rule = "Current assets at least 1.5x current liabilities, and debt no more than 110% of net current assets"
+    ca, cl, debt = _num(latest.get("current_assets")), _num(latest.get("current_liabilities")), _num(latest.get("lt_debt"))
+    if ca is None or cl is None or cl <= 0:
+        return Check("e_condition", title, src, rule, "No current assets or liabilities reported", NA,
+                     "Usual for banks, insurers and some utilities. Graham meant this test for industrial companies.")
+    ratio, nca = ca / cl, ca - cl
+    warning = None
+    if debt is None:
+        debt_ok, debt_text = True, "debt not found"
+        warning = "No long-term debt figure found, so only the current ratio was checked."
+    else:
+        debt_ok = nca > 0 and debt <= 1.1 * nca
+        debt_text = f"debt {money(debt, cur)} vs 110% of net current assets {money(1.1 * nca, cur)}"
+    ok = ratio >= 1.5 and debt_ok
+    if ok:
+        meaning = "Comfortably able to pay its bills, with debt that working capital could cover."
+    elif ratio < 1.5 and not debt_ok:
+        meaning = "Short-term assets are thin and debt is more than working capital could cover."
+    elif ratio < 1.5:
+        meaning = "Short-term assets cover bills by less than Graham's 1.5-to-1 minimum for this test."
+    else:
+        meaning = "Debt is more than 110% of working capital."
+    return Check("e_condition", title, src, rule, f"Current ratio {ratio:.2f}; {debt_text} (FY{fy})",
+                 PASS if ok else FAIL, meaning, warning=warning)
+
+
+def _ent_earnings_stability(eps: pd.Series) -> Check:
+    need = config.YEARS_ENTERPRISING
+    window = eps.tail(need)
+    n = len(window)
+    rule = f"No loss in the last {need} years"
+    if n == 0:
+        return Check("e_stability", "Earnings stability", "Ch. 15", rule, "No earnings history found", NA,
+                     "Without earnings history this can't be judged.", 0, need)
+    losses = [lab for lab, x in zip(fiscal_labels(window.index), window) if x <= 0]
+    value = f"Positive in {n - len(losses)} of {n} years" + (f"; losses in {', '.join(map(str, losses))}" if losses else "")
+    return Check("e_stability", "Earnings stability", "Ch. 15", rule, value, FAIL if losses else PASS,
+                 "Losses in recent years. Graham's enterprising investor still wanted a clean five-year record."
+                 if losses else "Profitable in every recent year.", n, need, coverage_warning(n, need))
+
+
+def _ent_current_dividend(cd: CompanyData, today: pd.Timestamp) -> Check:
+    rule = "Some current dividend (paid in the last 12 months)"
+    last12 = cd.dividends[cd.dividends.index > today - pd.DateOffset(years=1)] if len(cd.dividends) else cd.dividends
+    paid = float(last12.sum()) if len(last12) else 0.0
+    if paid > 0:
+        return Check("e_dividend", "Current dividend", "Ch. 15", rule,
+                     f"{paid:.2f} per share in the last 12 months", PASS,
+                     "Pays a dividend now. Unlike the defensive test, no long record is required.")
+    return Check("e_dividend", "Current dividend", "Ch. 15", rule, "No dividend in the last 12 months", FAIL,
+                 "No current dividend, which Graham required even of the enterprising investor's picks.")
+
+
+def _ent_earnings_growth(eps: pd.Series) -> Check:
+    need = config.YEARS_ENTERPRISING
+    rule = f"Last year's earnings per share higher than {need} years earlier"
+    if len(eps) < 2:
+        return Check("e_growth", "Earnings growth", "Ch. 15", rule, f"Only {len(eps)} year of EPS", NA,
+                     "Needs at least two years to compare.", len(eps), need + 1)
+    window = eps.tail(need + 1)  # the latest year and the one five years before it
+    n = len(window)
+    start, end = float(window.iloc[0]), float(window.iloc[-1])
+    labels = fiscal_labels(window.index)
+    ok = end > start
+    value = f"EPS {end:.2f} in FY{labels[-1]} vs {start:.2f} in FY{labels[0]}"
+    warning = coverage_warning(n, need + 1)
+    return Check("e_growth", "Earnings growth", "Ch. 15", rule, value, PASS if ok else FAIL,
+                 "Earning more per share than five years ago." if ok
+                 else "Earning no more per share than five years ago.", n, need + 1, warning)
+
+
+def _ent_price_to_tangible_assets(v: Valuation, cur: str = "USD") -> Check:
+    rule = "Price less than 120% of net tangible assets per share (book value minus goodwill and intangibles)"
+    title = "Price near tangible assets"
+    if v.tangible_bvps is None or v.price is None:
+        return Check("e_price", title, "Ch. 15", rule, "Price or book value missing", NA, "Can't be calculated.")
+    if v.tangible_bvps <= 0:
+        return Check("e_price", title, "Ch. 15", rule,
+                     f"Net tangible assets {v.tangible_bvps:.2f} per share (negative)", FAIL,
+                     "Without goodwill and intangibles, liabilities exceed assets. There's no tangible backing.")
+    ratio = v.price / v.tangible_bvps
+    ok = ratio < 1.2
+    return Check("e_price", title, "Ch. 15", rule,
+                 f"Price {v.price:.2f} is {ratio * 100:.0f}% of net tangible assets {v.tangible_bvps:.2f} per share",
+                 PASS if ok else FAIL,
+                 "Bought close to the value of the assets you could count, the core of Graham's bargain approach."
+                 if ok else "Most of the price is for earnings power or intangibles, not tangible assets.")
 
 
 # ---------------------------------------------------------------- context (not scored)
