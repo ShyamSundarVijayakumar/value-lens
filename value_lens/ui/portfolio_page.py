@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from .. import config
+from .. import config, health
 from ..data.demo import DEMO_TICKERS
 from ..data.models import DataError
 from ..portfolio import positions as pos
@@ -138,7 +138,11 @@ def render() -> None:
         return
 
     html(ui.page_header("My portfolio", f"{len(df)} holdings from {label}, valued with the prices in the file."))
+    alert_slot = st.empty()
     table = _build(df, demo, settings).sort_values("Value (EUR)", ascending=False).reset_index(drop=True)
+    alerts = "" if demo else ui.source_alerts(health.problems())
+    if alerts:
+        alert_slot.html(alerts)
 
     # ------------------------------------------------------------ header and totals
     total = table["Value (EUR)"].sum()

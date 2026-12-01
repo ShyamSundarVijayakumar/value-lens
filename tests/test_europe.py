@@ -9,7 +9,7 @@ import pytest
 
 from value_lens import config
 from value_lens.analysis import analyze
-from value_lens.data import DataError, edgar, europe, loader, manual, market
+from value_lens.data import DataError, edgar, europe, fx, loader, manual, market
 from value_lens.portfolio import resolve
 
 FIX = json.loads((Path(__file__).parent / "fixtures" / "europe_probe.json").read_text())
@@ -150,7 +150,7 @@ def novo_offline(monkeypatch, tmp_path):
         "name": "Novo Nordisk A/S", "currency": "DKK", "financial_currency": "DKK",
         "statements": y["statements"] if statements else None,
     })
-    monkeypatch.setattr(market, "fetch_fx", lambda b, q, c: 1.0 if b == q else 0.155)
+    monkeypatch.setattr(fx, "get_rate", lambda b, q, c, getter=None: fx.FxRate(1.0 if b == q else 0.155, "ECB", "2026-11-28"))
     monkeypatch.setattr(europe, "lookup_lei", lambda isin, cache: ("549300DAQ1CVT6CXN342", "NOVO NORDISK A/S"))
 
     nvo = FIX[NOVO]

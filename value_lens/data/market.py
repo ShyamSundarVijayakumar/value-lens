@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 import pandas as pd
 
-from .. import config
+from .. import config, health
 from ..cache import DiskCache
 from .models import DataError
 
@@ -24,6 +24,17 @@ class MarketData:
     currency: str | None
     financial_currency: str | None = None  # currency of the company's accounts
     statements: dict | None = None  # Yahoo annual statements, for non-US companies
+
+
+def record_yahoo_error(exc: Exception) -> None:
+    """Note a failed Yahoo request in the data-source health log."""
+    name, text = exc.__class__.__name__, str(exc)
+    if "RateLimit" in name or "Too Many Requests" in text or "429" in text:
+        health.record("yahoo", health.THROTTLED, "HTTP 429")
+    elif any(s in text for s in ("401", "403", "Unauthorized", "Forbidden", "Invalid Crumb")):
+        health.record("yahoo", health.REFUSED, "HTTP 401/403")
+    elif any(s in name for s in ("Connection", "Timeout", "Resolve")):
+        health.record("yahoo", health.OFFLINE, name)
 
 
 def _series_to_json(s: pd.Series) -> dict[str, float]:
@@ -55,25 +66,6 @@ def fetch_market(ticker: str, cache: DiskCache, statements: bool = False) -> Mar
     )
 
 
-def fetch_fx(base: str, quote: str, cache: DiskCache) -> float | None:
-    """How many units of `quote` one unit of `base` buys (latest close), or None."""
-    if base == quote:
-        return 1.0
-    key = f"fx:{base}{quote}"
-    hit = cache.get(key, 24 * 3600)
-    if hit is None:
-        try:
-            import yfinance as yf
-
-            h = yf.Ticker(f"{base}{quote}=X").history(period="10d")
-            closes = h["Close"].dropna() if h is not None and not h.empty else []
-            hit = {"rate": float(closes.iloc[-1]) if len(closes) else None}
-        except Exception:
-            return None  # not cached: try again next time
-        cache.set(key, hit)
-    return hit.get("rate")
-
-
 def _statements_to_json(t) -> dict:
     out = {}
     for name in ("income_stmt", "balance_sheet", "cashflow"):
@@ -102,9 +94,11 @@ def _download(ticker: str, statements: bool = False) -> dict:
     try:
         hist = t.history(period="max", auto_adjust=False, actions=True)
     except Exception as exc:  # yfinance raises many different errors
+        record_yahoo_error(exc)
         raise DataError(f"Couldn't download prices from Yahoo Finance ({exc.__class__.__name__}).") from exc
     if hist is None or hist.empty:
         raise DataError(f"Yahoo Finance returned no price history for {ticker}.")
+    health.record("yahoo", health.OK)
 
     idx = hist.index
     if getattr(idx, "tz", None) is not None:

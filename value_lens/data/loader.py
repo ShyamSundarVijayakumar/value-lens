@@ -15,7 +15,7 @@ import pandas as pd
 
 from .. import config
 from ..cache import DiskCache
-from . import edgar, europe, manual, market
+from . import edgar, europe, fx, manual, market
 from .models import ANNUAL_COLUMNS, ISIN_RE, CompanyData, DataError, fiscal_year
 
 # Yahoo symbol suffixes for European exchanges, e.g. SAP.DE or NOVO-B.CO.
@@ -35,6 +35,9 @@ def load_company(identifier: str, user_agent: str, max_years: int = 20) -> Compa
         from ..portfolio.resolve import Resolver  # here to avoid an import loop
 
         res = Resolver(cache).resolve(ident)
+        if not res.ticker and res.source == "search failed":
+            raise DataError(f"Couldn't reach Yahoo Finance to look up {ident}. Check your internet connection, "
+                            "or enter the ticker symbol instead.")
         if not res.ticker:
             raise DataError(f"Couldn't find a ticker for {ident}. Try the ticker symbol instead.")
         return load_us(res.ticker, user_agent, cache, max_years, isin=ident)
@@ -99,6 +102,9 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
     from ..portfolio.resolve import Resolver  # here to avoid an import loop
 
     res = Resolver(cache).resolve(isin)
+    if not res.ticker and res.source == "search failed":
+        raise DataError(f"Couldn't reach Yahoo Finance to look up {isin}. Check your internet connection "
+                        "and try again in a moment.")
     if not res.ticker:
         raise DataError(f"Couldn't find {isin} on Yahoo Finance. Check the ISIN, or set its symbol under "
                         "Fix tickers on the portfolio page.")
@@ -184,17 +190,18 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
     if px_cur in ("GBp", "GBX"):
         prices, dividends, px_cur = prices / 100, dividends / 100, "GBP"
     if fin_cur and fin_cur != px_cur and not annual.empty:
-        rate = market.fetch_fx(fin_cur, px_cur, cache)
-        if rate:
+        fxr = fx.get_rate(fin_cur, px_cur, cache)
+        if fxr:
             money = [c for c in annual.columns if c != "shares"]
             annual = annual.copy()
-            annual[money] = annual[money] * rate
-            notes.append(f"The company reports in {fin_cur}; figures are converted to {px_cur} at today's rate "
-                         f"({rate:.4f}), so older years are approximate.")
+            annual[money] = annual[money] * fxr.rate
+            notes.append(f"The company reports in {fin_cur}; figures are converted to {px_cur} at "
+                         f"{fxr.describe()}: {fxr.rate:.4f}. Older years are therefore approximate.")
         else:
             notes.append(f"The company reports in {fin_cur} but trades in {px_cur}, and no exchange rate was "
                          "available. Price ratios will be off.")
-    usd_rate = market.fetch_fx(px_cur, "USD", cache)
+    usd = fx.get_rate(px_cur, "USD", cache)
+    usd_rate = usd.rate if usd else None
 
     if annual.empty:
         notes.append("No annual figures found yet. Add years from the company's annual report in the Data tab.")
