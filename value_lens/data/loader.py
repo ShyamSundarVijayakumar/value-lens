@@ -91,6 +91,8 @@ def load_us(ticker: str, user_agent: str, cache: DiskCache, max_years: int = 20,
         shares_out = latest[0] * edgar.split_factor_after(latest[1], mkt.splits)
 
     notes: list[str] = list(price_notes)
+    annual, worked_out = fill_missing_eps(annual, shares_out)
+    _note_worked_out(worked_out, year_sources, notes)
     if len(annual) and annual.index.max() < pd.Timestamp.today() - pd.DateOffset(months=18):
         notes.append(
             f"The latest annual report found ends {annual.index.max():%b %Y}. "
@@ -230,6 +232,8 @@ def load_european(isin: str, user_agent: str, cache: DiskCache, max_years: int =
     values, filed, year_sources = combine_sources(sources)
     annual = edgar.adjust_for_splits(values, filed, mkt.splits).tail(max_years) if not values.empty else values
     shares = shares_out[0] * edgar.split_factor_after(shares_out[1], mkt.splits) if shares_out else None
+    annual, worked_out = fill_missing_eps(annual, shares)
+    _note_worked_out(worked_out, year_sources, notes)
 
     # Currencies: prices in pence become pounds; accounts in another currency are converted.
     prices, dividends = mkt.prices, mkt.dividends
@@ -304,6 +308,44 @@ def combine_sources(sources: list[tuple[str, pd.DataFrame, pd.DataFrame]]
     filed = pd.DataFrame([slots[y]["filed"] for y in order], index=index).reindex(columns=ANNUAL_COLUMNS).astype("object")
     year_sources = {str(y): slots[y]["source"] or "" for y in order}
     return values, filed, year_sources
+
+
+def fill_missing_eps(annual: pd.DataFrame, latest_shares: float | None = None
+                     ) -> tuple[pd.DataFrame, list[int]]:
+    """EPS = profit for shareholders / shares, for years whose sources gave profit but no EPS.
+
+    Uses that year's share count; for the latest year only, today's count if the year has none.
+    Returns the table and the fiscal years worked out. Close to the reported EPS, not exact (companies
+    with two share classes, such as Volkswagen, report a slightly different EPS for each).
+    """
+    if annual.empty or "eps" not in annual or "net_income" not in annual:
+        return annual, []
+    out = annual.copy()
+    filled = []
+    latest = out.index.max()
+    for end, row in out.iterrows():
+        if pd.notna(row.get("eps")) or pd.isna(row.get("net_income")):
+            continue
+        shares = row.get("shares")
+        if (pd.isna(shares) or not shares) and end == latest and latest_shares:
+            shares = latest_shares
+            out.loc[end, "shares"] = shares
+        if pd.notna(shares) and shares > 0:
+            out.loc[end, "eps"] = row["net_income"] / shares
+            filled.append(fiscal_year(end))
+    return out, filled
+
+
+def _note_worked_out(years: list[int], year_sources: dict[str, str], notes: list[str]) -> None:
+    if not years:
+        return
+    for y in years:
+        label = year_sources.get(str(y)) or ""
+        year_sources[str(y)] = f"{label}, EPS worked out" if label else "EPS worked out"
+    span = f"{min(years)}" if len(years) == 1 else f"{min(years)} to {max(years)}"
+    notes.append(f"EPS for {span} was worked out as profit for shareholders divided by the number of shares, "
+                 "because the sources gave no EPS for those years. It is close to the reported figure, not "
+                 "exact. Type the reported EPS in the Data tab if you have it.")
 
 
 def filings_mmdd(filings: list[dict]) -> str | None:

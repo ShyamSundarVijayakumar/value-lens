@@ -1,5 +1,6 @@
 """The live-data path, with SEC and Yahoo replaced by fakes (no network needed)."""
 
+import pandas as pd
 import pytest
 
 from value_lens import config
@@ -83,3 +84,19 @@ def test_missing_contact_email_is_explained(offline):
 def test_unknown_ticker_is_explained(offline):
     with pytest.raises(DataError, match="isn't in SEC's list"):
         loader.load_company("NOPE", "Jane Doe jane@example.com")
+
+
+def test_eps_is_worked_out_when_a_source_gives_none():
+    idx = pd.to_datetime(["2023-12-31", "2024-12-31", "2025-12-31"])
+    annual = pd.DataFrame({"eps": [2.0, None, None], "net_income": [200.0, 300.0, 330.0],
+                           "shares": [100.0, 120.0, None]}, index=idx)
+    out, years = loader.fill_missing_eps(annual, latest_shares=110.0)
+    assert years == [2024, 2025]
+    assert out.loc["2023-12-31", "eps"] == 2.0  # a reported EPS is never replaced
+    assert out.loc["2024-12-31", "eps"] == 2.5
+    assert out.loc["2025-12-31", "eps"] == 3.0 and out.loc["2025-12-31", "shares"] == 110.0  # today's count
+    # Today's count is only used for the latest year; an older year without shares stays empty.
+    older = annual.copy()
+    older.loc["2024-12-31", "shares"] = None
+    out, years = loader.fill_missing_eps(older, latest_shares=110.0)
+    assert years == [2025] and pd.isna(out.loc["2024-12-31", "eps"])

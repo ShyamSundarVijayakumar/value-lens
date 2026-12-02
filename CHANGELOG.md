@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.1
+- Verdicts are back for companies whose Yahoo statements no longer include EPS. Yahoo moved to a new
+  Morningstar dataset in 2026, and for some companies (Mercedes-Benz and Volkswagen, for example) EPS and
+  average shares stopped coming through. EPS is now worked out as profit for shareholders divided by the
+  shares for that year (the balance sheet's count when the average is missing; today's count for the latest
+  year only), for any source, and marked "EPS worked out" in the Data tab with a note.
+- Errors while reading Yahoo's statements are now recorded in Data sources instead of being skipped silently.
+- Clearer message when EPS is short: it counts years with EPS, and says why there's no verdict when there's none.
+- Strict-terms mode is now a setting of the Stock analysis page only; the portfolio and watchlist always use
+  Yahoo Finance.
+- New tools/probe_company.py: shows what Yahoo, the EU filings database and SEC returned for a company, and the
+  yearly figures Value Lens ends up with.
+
 ## 0.9.0
 - India property page: what a plot, flat or house in India earned after costs and Indian capital gains tax,
   next to the same rupees put into Indian shares, world shares and gold on the same days and sold on the same

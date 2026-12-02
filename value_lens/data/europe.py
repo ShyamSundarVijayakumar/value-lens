@@ -222,7 +222,9 @@ YAHOO_ROWS: dict[str, list[str]] = {
     "revenue": ["Total Revenue", "Operating Revenue"],
     "net_income": ["Net Income Common Stockholders", "Net Income"],
     "eps": ["Diluted EPS", "Basic EPS"],
-    "shares": ["Diluted Average Shares", "Basic Average Shares"],
+    # Average shares from the income statement; failing that, the year-end count from the balance sheet
+    # (Yahoo's 2026 switch to a new Morningstar dataset left some companies without the averages).
+    "shares": ["Diluted Average Shares", "Basic Average Shares", "Ordinary Shares Number"],
     "op_cash_flow": ["Operating Cash Flow"],
     "capex": ["Capital Expenditure"],
     "dividends_paid": ["Cash Dividends Paid", "Common Stock Dividend Paid"],

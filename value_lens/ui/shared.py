@@ -47,7 +47,9 @@ def _keep(name: str) -> None:
     st.session_state[name] = st.session_state[f"_w_{name}"]
 
 
-def settings_panel() -> Settings:
+def settings_panel(strict_option: bool = False) -> Settings:
+    """The sidebar settings. strict_option: offer strict-terms mode (Stock analysis only; the portfolio and
+    watchlist always use Yahoo Finance, because strict mode can't analyse most European holdings)."""
     ss = st.session_state
     ss.setdefault("user_agent", os.getenv("SEC_USER_AGENT", ""))
     ss.setdefault("min_rev_m", config.DEFAULT_MIN_REVENUE_USD // 1_000_000)
@@ -67,10 +69,16 @@ def settings_panel() -> Settings:
                   on_change=_keep, args=("log_price",),
                   help="On a log scale a rise from $10 to $20 looks as big as $100 to $200, since both are +100%. "
                        "Best for long histories. Turn off to see plain dollar amounts.")
-        _strict_toggle()
+        if strict_option:
+            _strict_toggle()
+        else:
+            ss.setdefault("price_source", YAHOO)
+            if ss["price_source"] == OFFICIAL:
+                st.caption("Strict terms is on for Stock analysis. This page always uses Yahoo Finance prices.")
     sources_panel()
     st.caption("Light or dark look: open the ⋮ menu at the top right.")
-    return Settings(ss["user_agent"], ss["min_rev_m"] * 1_000_000, ss["log_price"], ss["price_source"])
+    return Settings(ss["user_agent"], ss["min_rev_m"] * 1_000_000, ss["log_price"],
+                    ss["price_source"] if strict_option else YAHOO)
 
 
 def sources_panel() -> None:
@@ -102,8 +110,10 @@ def _strict_toggle() -> None:
     st.toggle("Strict terms: no Yahoo Finance", key="_w_strict", on_change=keep, disabled=not (tiingo or av),
               help="Prices from official APIs with your own free keys instead of Yahoo Finance, whose terms "
                    "restrict automated downloads. US prices come from Tiingo (daily). European prices come from "
-                   "Alpha Vantage (month-end; its free key allows 25 requests a day, so a big portfolio loads over "
-                   "a few days). Yahoo's recent statements aren't used either; add missing years by hand.")
+                   "Alpha Vantage (month-end; its free key allows 25 requests a day). Yahoo's statements aren't "
+                   "used either, so a European company has only the EU annual reports, and the EU database has few "
+                   "German ones: add missing years by hand in the Data tab. Applies to this page only; the "
+                   "portfolio and watchlist always use Yahoo Finance.")
     if not (tiingo or av):
         st.caption("To use it, add free keys from Tiingo and Alpha Vantage to your .env file (see README).")
     elif ss["price_source"] == OFFICIAL and not av:
