@@ -71,7 +71,8 @@ def _statements_to_json(t) -> dict:
     for name in ("income_stmt", "balance_sheet", "cashflow"):
         try:
             df = getattr(t, name)
-        except Exception:
+        except Exception as exc:  # rate limits and layout changes: note them, carry on with the rest
+            record_yahoo_error(exc)
             continue
         if df is None or df.empty:
             continue

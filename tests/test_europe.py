@@ -202,3 +202,27 @@ def test_manual_years_win(novo_offline):
     cd = loader.load_company(NOVO, "Jane Doe jane@example.com")
     assert cd.year_sources["2016"] == "Your entries"
     assert cd.annual.loc["2016-12-31", "eps"] == 7.5  # typed as printed in 2016; halved for the 2023 split
+
+
+def test_yahoo_without_eps_rows_still_gives_a_verdict(novo_offline, monkeypatch):
+    """Yahoo's 2026 move to a new Morningstar dataset left some companies with profit but no EPS or
+    average shares. EPS is then worked out from profit and the balance sheet's share count."""
+    y = FIX["yahoo_" + NOVO]
+    dropped = {"Diluted EPS", "Basic EPS", "Diluted Average Shares", "Basic Average Shares"}
+    statements = {t: {d: {k: v for k, v in rows.items() if k not in dropped} for d, rows in table.items()}
+                  for t, table in y["statements"].items()}
+    dates = pd.bdate_range("2019-01-02", "2026-11-13")
+    monkeypatch.setattr(market, "_download", lambda t, statements_=False, **kw: {
+        "prices": {d.strftime("%Y-%m-%d"): 400.0 for d in dates[::20]},
+        "dividends": {}, "splits": {}, "name": "Novo Nordisk A/S", "currency": "DKK", "financial_currency": "DKK",
+        "statements": statements})
+    monkeypatch.setattr(europe, "lookup_lei", lambda isin, cache: None)  # no EU reports, as for many German firms
+    cd = loader.load_company(NOVO, "")  # no SEC contact: Yahoo is the only source
+    row = cd.annual.loc["2025-12-31"]
+    income = y["statements"]["income_stmt"]["2025-12-31"]
+    shares = y["statements"]["balance_sheet"]["2025-12-31"]["Ordinary Shares Number"]
+    assert row["eps"] == pytest.approx(income["Net Income Common Stockholders"] / shares)
+    assert "EPS worked out" in cd.year_sources["2025"]
+    assert any("worked out as profit for shareholders" in n for n in cd.notes)
+    a = analyze(cd, min_revenue=800e6)
+    assert a.years_available >= 4 and a.valuation.graham_number

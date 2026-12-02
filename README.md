@@ -128,8 +128,8 @@ lists each source's terms and exactly what the app sends to it.
 
 **Strict-terms mode.** To stay strictly within each provider's published terms, add free keys from
 [Tiingo](https://www.tiingo.com) and [Alpha Vantage](https://www.alphavantage.co/support/#api-key) to `.env`
-(see `.env.example`) and switch on **Strict terms** under Settings. [DATA_SOURCES.md](DATA_SOURCES.md#strict-terms-mode)
-explains what changes.
+(see `.env.example`) and switch on **Strict terms** under Settings on the Stock analysis page. The portfolio
+and watchlist always use Yahoo Finance. [DATA_SOURCES.md](DATA_SOURCES.md#strict-terms-mode) explains what changes.
 
 **Watching the sources.** If a source starts refusing requests or changes its data format, a banner appears in
 the app, and **Data sources** in the sidebar shows each source's status. Once a week the *Terms watch* workflow
@@ -138,8 +138,12 @@ checks every source's terms page and opens a GitHub issue if one changed, so you
 ## Limits
 
 - European history is short in free data: about 5-7 years from EU reports (more for companies that also
-  report to the SEC, such as SAP or Novo Nordisk), and 4-5 years from Yahoo for Swiss and UK companies.
-  Add older years by hand for the full 10-year tests.
+  report to the SEC, such as SAP or Novo Nordisk), and 4-5 years from Yahoo. The EU filings database has few
+  German reports, so German companies often rely on Yahoo alone. Add older years by hand for the full
+  10-year tests.
+- Since Yahoo moved to a new Morningstar dataset in 2026, it sends no EPS for some companies. Value Lens then
+  works out EPS as profit for shareholders divided by the number of shares, and marks those years in the Data
+  tab. `python tools/probe_company.py <ISIN>` shows what each source returned for a company.
 - When a company reports in a different currency from its share price, figures are converted at the latest
   ECB reference rate, so older years are approximate.
 - The Graham Number is strict: many good modern companies come out as overvalued by it.

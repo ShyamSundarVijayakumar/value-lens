@@ -103,7 +103,7 @@ def render() -> None:
         else:
             search_box.search_panel(ss.get("user_agent") or os.getenv("SEC_USER_AGENT", ""))
             active = ss["active"]
-        settings = settings_panel()
+        settings = settings_panel(strict_option=True)
         st.caption("For learning only. Not financial advice.")
 
     back = {"portfolio": (PORTFOLIO, "Back to My portfolio"), "watchlist": (WATCHLIST, "Back to Watchlist")}
@@ -155,10 +155,16 @@ def render() -> None:
     if not demo:
         _watch_row(cd)
     html(ui.callouts(a.notes, "note"))
-    if a.years_available < config.YEARS_EARNINGS_STABILITY:
+    if a.years_available == 0:
         html(ui.callouts([
-            f"Only {a.years_available} years of annual figures are available. Graham's tests want 10 (20 for dividends). "
-            "Every test still runs on the years that exist; each card shows how many it used."], "warn"))
+            "No year has earnings per share (EPS), so there's no Graham Number and no verdict. The sources gave "
+            "no EPS, and profit or share count was missing too, so it couldn't be worked out. Add EPS for past years "
+            "from the annual reports in the Data tab."], "warn"))
+    elif a.years_available < config.YEARS_EARNINGS_STABILITY:
+        html(ui.callouts([
+            f"{a.years_available} {'year has' if a.years_available == 1 else 'years have'} earnings per share (EPS). "
+            "Graham's tests want 10 (20 for dividends). Every test still runs on the years that exist; each card "
+            "shows how many it used. You can add older years from the annual reports in the Data tab."], "warn"))
 
     left, right = st.columns([1, 1.7], gap="medium")
     with left:

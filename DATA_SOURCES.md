@@ -55,7 +55,9 @@ The app quotes its sources in the page footer, and in each note that uses an exc
 
 Yahoo Finance is the default price source because it's free and complete, but its terms restrict automated
 downloads. If you'd rather stay strictly within each provider's published terms, add free keys from Tiingo and
-Alpha Vantage to `.env` and switch on **Strict terms** under Settings. Then:
+Alpha Vantage to `.env` and switch on **Strict terms** under Settings on the Stock analysis page (the portfolio
+and watchlist always use Yahoo Finance, because without Yahoo's statements most European holdings have no
+figures). Then:
 
 - US prices, dividends and splits come from Tiingo, daily, back to listing. After the first download only new
   days are fetched, which keeps you well inside the free plan.
