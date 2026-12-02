@@ -29,3 +29,13 @@ HOVER_INK = "#f1f5f9"
 
 FONT_SANS = "Instrument Sans, system-ui, sans-serif"
 FONT_SERIF = "Instrument Serif, Georgia, serif"
+
+# India property page: one colour per option. The three market colours passed the
+# palette checks (colour-blind separation, all pairs) on both themes; the property's
+# path is an estimate between two known prices, so it is drawn dashed in neutral grey.
+OPTION_COLORS = {
+    "property": NEUTRAL,
+    "india": "#199e70",  # aqua
+    "world": SERIES_1,  # blue
+    "gold": "#c98500",  # gold
+}

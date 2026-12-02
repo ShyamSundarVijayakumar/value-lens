@@ -362,4 +362,4 @@ def test_european_company_in_strict_mode(novo_offline, no_yahoo, monkeypatch):  
     assert cd.year_sources["2019"] == "EU annual report (ESEF)"
     assert any("month-end" in n for n in cd.notes)
     assert official.usage_today().used == 2  # one search, one price download
-    assert health.overview()[-1][1] == "ok"  # Alpha Vantage answered normally
+    assert {src.key: st for src, st, _ in health.overview()}["alphavantage"] == "ok"  # it answered normally

@@ -162,6 +162,42 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
 .gl-source a:hover, .gl-source a:focus-visible {{ text-decoration: underline; }}
 .gl-source .st, .gl-source .use {{ grid-column: 2; color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.8rem; }}
 
+/* India property page */
+.gl-step {{ font-weight: 600; font-size: 1rem; margin: 4px 0 2px 0; }}
+.gl-step-sub {{ color: color-mix(in srgb, currentColor 62%, transparent); font-size: 0.86rem; margin: 0 0 10px 0; }}
+.gl-hint {{ color: color-mix(in srgb, currentColor 58%, transparent); font-size: 0.8rem; margin: -8px 0 10px 2px;
+  font-variant-numeric: tabular-nums; }}
+.gl-headline {{ margin: 30px 0 20px 0; max-width: 62ch; }}
+.gl-headline .big {{ font-family: {t.FONT_SERIF}; font-size: clamp(1.9rem, 3.4vw, 2.75rem); line-height: 1.12; }}
+.gl-headline .sub {{ color: color-mix(in srgb, currentColor 68%, transparent); margin-top: 10px; font-size: 1rem;
+  line-height: 1.5; }}
+.gl-results {{ width: 100%; border-collapse: collapse; font-size: 0.92rem; font-variant-numeric: tabular-nums; }}
+.gl-results th, .gl-results td {{ padding: 11px 14px 11px 0; text-align: right; white-space: nowrap;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 10%, transparent); }}
+.gl-results th:first-child {{ text-align: left; }}
+.gl-results thead th {{ font-weight: 600; font-size: 0.8rem; color: color-mix(in srgb, currentColor 62%, transparent);
+  white-space: normal; vertical-align: bottom; }}
+.gl-results tbody th {{ font-weight: 600; }}
+.gl-results tbody tr:last-child th, .gl-results tbody tr:last-child td {{ border-bottom: none; }}
+.gl-results td.keep {{ font-weight: 600; }}
+.gl-results td.why {{ text-align: left; white-space: normal; color: color-mix(in srgb, currentColor 62%, transparent); }}
+.gl-results .neg {{ color: var(--vl-bad); }}
+.gl-scroll {{ overflow-x: auto; }}
+.gl-swatch {{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 9px; }}
+.gl-swatch.dash {{ width: 14px; height: 0; border-radius: 0; border-top: 3px dashed; background: none !important;
+  transform: translateY(-3px); }}
+.gl-tag {{ display: inline-block; font-size: 0.72rem; font-weight: 600; border-radius: 999px; padding: 1px 8px;
+  margin-left: 8px; color: var(--vl-good); border: 1px solid color-mix(in srgb, var(--vl-good) 50%, transparent);
+  background: color-mix(in srgb, var(--vl-good) 10%, transparent); vertical-align: 1px; }}
+.gl-costs {{ display: grid; grid-template-columns: 1fr auto; gap: 4px 14px; font-size: 0.88rem; margin: 4px 0 12px 0;
+  font-variant-numeric: tabular-nums; }}
+.gl-costs span:nth-child(odd) {{ color: color-mix(in srgb, currentColor 70%, transparent); }}
+.gl-costs span:nth-child(even) {{ text-align: right; }}
+.gl-work {{ width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; margin: 6px 0 4px 0; }}
+.gl-work td {{ padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); }}
+.gl-work td:last-child {{ text-align: right; padding-left: 16px; white-space: nowrap; }}
+.gl-work tr:last-child td {{ font-weight: 600; border-bottom: none; }}
+
 .gl-section {{ font-family: {t.FONT_SERIF}; font-size: 1.9rem; margin: 8px 0 4px 0; font-weight: 400; }}
 .gl-section-sub {{ color: color-mix(in srgb, currentColor 68%, transparent); font-size: 0.95rem; margin-bottom: 16px; max-width: 72ch; }}
 .gl-chart-title {{ font-weight: 600; font-size: 1rem; margin: 10px 0 -6px 2px; }}
@@ -499,6 +535,65 @@ FOOTER = """
 check anything important against the company's own filings. Annual figures from SEC EDGAR and EU annual reports
 (filings.xbrl.org); company search from SEC, ESMA FIRDS and GLEIF; exchange rates: Source: ECB statistics; prices
 and dividends from Yahoo Finance via yfinance, for personal use.</div>"""
+
+# ---------------------------------------------------------------- India property page
+
+def step(title: str, sub: str = "") -> str:
+    sub_html = f'<div class="gl-step-sub">{_e(sub)}</div>' if sub else ""
+    return f'<div class="gl-step">{_e(title)}</div>{sub_html}'
+
+
+def hint(text: str) -> str:
+    return f'<div class="gl-hint">{_e(text)}</div>'
+
+
+def headline(big: str, sub: str) -> str:
+    return f'<div class="gl-headline"><div class="big">{_e(big)}</div><div class="sub">{_e(sub)}</div></div>'
+
+
+def cost_list(items: list[tuple[str, str]]) -> str:
+    cells = "".join(f"<span>{_e(k)}</span><span>{_e(v)}</span>" for k, v in items)
+    return f'<div class="gl-costs">{cells}</div>'
+
+
+RESULT_COLUMNS = ["Money in", "Worth when sold", "Tax", "You keep", "Profit after tax",
+                  "Yearly return after tax", "After inflation"]
+
+
+def results_table(rows: list[dict]) -> str:
+    """One row per option. Each dict: key, name, color, dashed, best, and either the seven
+    formatted cells (cells, negative flags in neg) or a reason it couldn't be worked out (why)."""
+    head = "".join(f'<th scope="col">{_e(c)}</th>' for c in RESULT_COLUMNS)
+    body = []
+    for r in rows:
+        swatch = (f'<span class="gl-swatch{" dash" if r.get("dashed") else ""}" '
+                  f'style="background:{r["color"]};border-color:{r["color"]}" aria-hidden="true"></span>')
+        tag = '<span class="gl-tag">Best</span>' if r.get("best") else ""
+        name = f'<th scope="row">{swatch}{_e(r["name"])}{tag}</th>'
+        if r.get("why"):
+            body.append(f'<tr>{name}<td class="why" colspan="{len(RESULT_COLUMNS)}">{_e(r["why"])}</td></tr>')
+            continue
+        tds = []
+        for i, cell in enumerate(r["cells"]):
+            text = f'<span class="neg">{_e(cell)}</span>' if i in r.get("neg", ()) else _e(cell)
+            tds.append(f'<td class="keep">{text}</td>' if RESULT_COLUMNS[i] == "You keep" else f"<td>{text}</td>")
+        body.append(f"<tr>{name}{''.join(tds)}</tr>")
+    return (f'<div class="gl-panel gl-scroll"><table class="gl-results"><thead><tr><th scope="col">Option</th>{head}'
+            f'</tr></thead><tbody>{"".join(body)}</tbody></table></div>')
+
+
+def workings(lines: list[tuple[str, str]]) -> str:
+    rows = "".join(f"<tr><td>{_e(k)}</td><td>{_e(v)}</td></tr>" for k, v in lines)
+    return f'<table class="gl-work">{rows}</table>'
+
+
+PROPERTY_FOOTER = """
+<div class="gl-footer">For learning only. This is not tax or financial advice, and the figures come with no warranty:
+ask a chartered accountant before you file. Tax rules: Income-tax Act and the Cost Inflation Index from the Income Tax
+Department. Indian share prices: OECD (CC BY 4.0). World shares: Kenneth R. French Data Library. Gold: World Bank
+Commodity Price Data (CC BY 4.0) and the RBI's Handbook of Statistics on Indian Economy. Rupees per dollar: BIS.
+Inflation: World Bank (CC BY 4.0).</div>"""
+
 
 __all__ = ["CSS", "hero", "callouts", "score_panel", "margin_panel", "card_grid", "section", "tiles",
            "fmt_x", "fmt_money", "money", "EMPTY_STATE", "PORTFOLIO_EMPTY", "WATCHLIST_EMPTY", "FOOTER", "page_header", "verdict_pill",

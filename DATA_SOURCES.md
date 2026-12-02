@@ -4,7 +4,8 @@ Everything Value Lens downloads comes from the sources below, straight to your o
 to the author, and there are no accounts, analytics or trackers. Downloads are cached in `.cache/`, which Git
 ignores, so no data ever reaches the repository.
 
-Last reviewed: 1 December 2026 (Tiingo and Alpha Vantage added the same day). A weekly check watches each terms page for changes (see the end of this file).
+Last reviewed: 2 December 2026 (OECD, BIS, World Bank and the Kenneth R. French Data Library added for the India
+property page). A weekly check watches each terms page for changes (see the end of this file).
 
 | Source | Used for | Terms in short | What Value Lens sends |
 |---|---|---|---|
@@ -16,6 +17,13 @@ Last reviewed: 1 December 2026 (Tiingo and Alpha Vantage added the same day). A 
 | [Yahoo Finance](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) via [yfinance](https://github.com/ranaroussi/yfinance) | Prices, dividends, splits, ISIN-to-ticker search, recent European statements (default mode) | Unofficial access. Yahoo's terms restrict automated collection, and yfinance is meant for personal use only, which is the only way Value Lens is used. Not contacted at all in strict-terms mode. | The tickers and ISINs you look at. |
 | [Tiingo](https://www.tiingo.com/about/terms) | US prices, dividends and splits (strict-terms mode) | Official API with your own free key: 50 requests an hour, 1,000 a day, 500 tickers a month. Individual plans are for personal, internal use; no sharing or redistribution of the data. | Your key (in a request header) and the US tickers you look at. |
 | [Alpha Vantage](https://www.alphavantage.co/terms_of_service/) | European month-end prices and dividends; finding a share's listing (strict-terms mode) | Official API with your own free key: 25 requests a day, for personal, non-commercial use. Daily price history beyond 100 days is a premium feature, so Value Lens uses month-end prices. | Your key, the company names it searches for, and the listings you look at. |
+
+| [OECD](https://www.oecd.org/en/about/terms-conditions.html) | Indian share prices (India property page): the monthly share price index for India, all shares, since 1957 | Free. OECD data is licensed CC BY 4.0 (since July 2024): reuse with credit. The API allows 60 downloads an hour. | Nothing about you: one request every few days. |
+| [BIS](https://www.bis.org/terms_statistics.htm) | Rupees per US dollar, monthly averages (India property page) | Free; use is unrestricted if the BIS is cited as the source, the use isn't misleading, and nothing is presented as investment advice. | Nothing about you: one request every few days. |
+| [World Bank](https://www.worldbank.org/en/about/legal/terms-of-use-for-datasets) | Gold prices (the "Pink Sheet", monthly since 1960) and consumer prices for India (India property page) | Free, CC BY 4.0: reuse with credit. | Nothing about you: a few requests every few days (and the commodity page, if the gold file has moved). |
+| [Kenneth R. French Data Library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html) | World share returns: developed markets from July 1990, US market before (India property page) | Free downloads published by Professor Kenneth R. French; the site states no separate terms of use, so the library is credited as the source. Its page changes with every data update, so the weekly watch skips it. | Nothing about you: two downloads every few days. |
+| [RBI](https://rbi.org.in/Scripts/PublicationsView.aspx?id=23212) | Yearly average gold price in Mumbai (Handbook of Statistics on Indian Economy) | RBI statistics may be reproduced if the RBI is acknowledged as the primary source. The yearly figures are built into the code with that credit; nothing is downloaded. | Nothing: no requests. |
+| [Income Tax Department](https://www.incometaxindia.gov.in/w/cost-inflation-index) | Cost Inflation Index and capital gains rules | Official public information. Built into the code; the weekly watch tells you when a new index is published. | Nothing: no requests from the app. |
 
 The app quotes its sources in the page footer, and in each note that uses an exchange rate.
 
@@ -29,7 +37,10 @@ The app quotes its sources in the page footer, and in each note that uses an exc
   page above and compares it with the week before. If one changed, or couldn't be read three weeks in a row,
   it opens an issue, and GitHub emails you. Only short hashes of each line are stored (on the
   `terms-watch-state` branch), never a copy of the terms. Run it by hand from the Actions tab, or locally with
-  `python tools/terms_watch.py`.
+  `python tools/terms_watch.py`. It also follows the Income Tax Department's Cost Inflation Index page: when that
+  changes, a new index is out and should be added to `value_lens/india/tax_tables.py`.
+- **By hand.** `python tools/probe_india.py` downloads every India property source fresh and writes what came
+  back to `data/probe_india.json`.
 
 ## If a source changes its terms
 

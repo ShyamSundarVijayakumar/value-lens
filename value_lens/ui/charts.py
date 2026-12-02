@@ -252,3 +252,114 @@ def sector_value_chart(by_sector: dict[str, float], top: int = 8) -> go.Figure:
         items = items[: top - 1] + [("Other", rest)]
     total = sum(by_sector.values())
     return _hbar([k for k, _ in items], [v for _, v in items], [t.SERIES_1] * len(items), title, total)
+
+
+def _inr_ticks(lo: float, hi: float) -> tuple[list[float], list[str]]:
+    from ..currency import inr_short
+
+    vals = _log_ticks(lo, hi)
+    return vals, [inr_short(v).replace(" lakh", "L").replace(" crore", "Cr") for v in vals]
+
+
+GROWTH_PLOT_PX = 300  # height of the growth chart's plot area (380 less the title, legend and axis labels)
+LABEL_GAP_PX = 19  # room one end label needs
+
+
+def spread_labels(ys: list[float], bottom: float, top: float, gap: float) -> list[float]:
+    """Move label positions apart so neighbours are at least `gap` apart, as little as possible.
+
+    Labels keep their order; any that would fall below `bottom` push the group back up.
+    Returns the new positions in the same order as `ys`.
+    """
+    order = sorted(range(len(ys)), key=lambda i: ys[i], reverse=True)
+    pos = {}
+    prev = None
+    for i in order:  # from the top down, push each label below the one above it
+        y = min(ys[i], top)
+        if prev is not None and prev - y < gap:
+            y = prev - gap
+        pos[i] = prev = y
+    low = pos[order[-1]] if order else bottom
+    if low < bottom:  # ran off the bottom: lift the labels that are too close together
+        prev = None
+        for i in reversed(order):
+            y = max(pos[i], bottom) if prev is None else max(pos[i], prev + gap)
+            pos[i] = prev = y
+    return [pos[i] for i in range(len(ys))]
+
+
+def growth_chart(paths: list[tuple[str, str, pd.Series]]) -> go.Figure:
+    """What the money was worth each month, before tax: (key, name, monthly values) per option.
+
+    The property's line is an estimate (steady growth between the two prices you know), so it's dashed.
+    """
+    from ..currency import inr_short
+
+    title = "What the money was worth each month, before tax"
+    paths = [(k, n, s.dropna()) for k, n, s in paths if s is not None and not s.dropna().empty]
+    if not paths:
+        return _empty(title, "No data to draw")
+    fig = go.Figure()
+    lo = min(float(s[s > 0].min()) for _, _, s in paths if (s > 0).any())
+    hi = max(float(s.max()) for _, _, s in paths)
+    for key, name, s in paths:
+        color = t.OPTION_COLORS.get(key, t.NEUTRAL)
+        estimate = key == "property"
+        fig.add_scatter(x=s.index, y=s.values, mode="lines", name=name + (" (estimated path)" if estimate else ""),
+                        line=dict(color=color, width=2, dash="dash" if estimate else "solid"),
+                        customdata=[inr_short(v) for v in s.values],
+                        hovertemplate=f"{name}: " + "%{customdata}<extra></extra>")
+        # A dot where each line ends.
+        fig.add_scatter(x=[s.index[-1]], y=[s.values[-1]], mode="markers", showlegend=False, hoverinfo="skip",
+                        marker=dict(size=9, color=color, line=dict(width=2, color="rgba(0,0,0,0)")))
+    # Fix the axis range so a pixel gap can be turned into a gap in log units for the end labels.
+    span = max(math.log10(hi) - math.log10(lo), 0.3)
+    bottom, top = math.log10(lo) - 0.04 * span, math.log10(hi) + 0.04 * span
+    gap = LABEL_GAP_PX / GROWTH_PLOT_PX * (top - bottom)
+    ends = [(math.log10(max(float(s.values[-1]), 1.0)), float(s.values[-1]), key, name) for key, name, s in paths]
+    placed = spread_labels([e[0] for e in ends], bottom, top, gap)
+    for (_, value, key, name), y in zip(ends, placed):
+        color = t.OPTION_COLORS.get(key, t.NEUTRAL)
+        # Direct label at the end of each line, in text ink; the coloured dot ties it to its line when
+        # it has been moved to make room.
+        fig.add_annotation(x=1.0, xref="paper", y=y, yref="y", showarrow=False, xanchor="left", xshift=8,
+                           text=f'<span style="color:{color}">●</span> {name} {inr_short(value)}',
+                           font=dict(color=t.LABEL, size=12))
+    vals, text = _inr_ticks(lo, hi)
+    fig.update_yaxes(type="log", tickvals=vals, ticktext=text, range=[bottom, top])
+    fig.update_layout(hovermode="x unified")
+    fig.update_xaxes(showspikes=True, spikecolor=t.AXIS, spikethickness=1, spikedash="dot", spikemode="across")
+    fig = _style(fig, title, height=380, y_title="Rupees (log scale)")
+    fig.update_layout(margin=dict(l=8, r=190, t=40, b=8))
+    return fig
+
+
+def keep_chart(rows: list[tuple[str, str, float, float]]) -> go.Figure:
+    """Worth on the sale date, split into what you keep and the tax: (key, name, kept, tax) per option."""
+    from ..currency import inr_short
+
+    title = "What you keep after tax (solid) and the tax (striped)"
+    rows = [r for r in rows if r[2] is not None]
+    if not rows:
+        return _empty(title, "Nothing to compare yet")
+    rows = sorted(rows, key=lambda r: r[2], reverse=True)
+    names = [r[1] for r in rows]
+    kept = [max(r[2], 0.0) for r in rows]
+    tax = [max(r[3], 0.0) for r in rows]
+    fig = go.Figure()
+    fig.add_bar(y=names, x=kept, orientation="h", name="You keep", showlegend=False,
+                marker=dict(color=[t.OPTION_COLORS.get(r[0], t.NEUTRAL) for r in rows]),
+                customdata=[inr_short(v) for v in kept], hovertemplate="%{y}: you keep %{customdata}<extra></extra>")
+    fig.add_bar(y=names, x=tax, orientation="h", name="Tax", showlegend=False,
+                marker=dict(color="rgba(138,149,168,0.35)", pattern=dict(shape="/", fgcolor=t.AXIS, size=6)),
+                customdata=[inr_short(v) for v in tax], text=[f"{inr_short(k)} kept, {inr_short(x)} tax"
+                                                              for k, x in zip(kept, tax)],
+                textposition="outside", textfont=dict(color=t.LABEL, size=12.5), cliponaxis=False,
+                hovertemplate="%{y}: tax %{customdata}<extra></extra>")
+    fig.update_layout(barmode="stack")
+    top = max(k + x for k, x in zip(kept, tax)) or 1
+    fig = _style(fig, title, height=40 + 52 * len(rows), legend=False)
+    fig.update_xaxes(visible=False, range=[0, top * 1.5])
+    fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(color=t.LABEL, size=13), zeroline=False)
+    fig.update_layout(bargap=0.34)
+    return fig

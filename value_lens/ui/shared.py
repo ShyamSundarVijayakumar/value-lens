@@ -68,17 +68,22 @@ def settings_panel() -> Settings:
                   help="On a log scale a rise from $10 to $20 looks as big as $100 to $200, since both are +100%. "
                        "Best for long histories. Turn off to see plain dollar amounts.")
         _strict_toggle()
-    with st.expander("Data sources"):
-        from .. import health
-        from . import components
+    sources_panel()
+    st.caption("Light or dark look: open the ⋮ menu at the top right.")
+    return Settings(ss["user_agent"], ss["min_rev_m"] * 1_000_000, ss["log_price"], ss["price_source"])
 
+
+def sources_panel() -> None:
+    """Each outside data source, its terms and how its last answer went."""
+    from .. import health
+    from . import components
+
+    with st.expander("Data sources"):
         used = official.usage_today()
         html(components.source_status(health.overview(), extra={
             "alphavantage": f"{used.used} of {used.limit} free requests used today"} if used.used else None))
         st.caption("Names link to each source's terms of use. DATA_SOURCES.md in the project explains what is "
                    "sent where. Nothing about you is collected.")
-    st.caption("Light or dark look: open the ⋮ menu at the top right.")
-    return Settings(ss["user_agent"], ss["min_rev_m"] * 1_000_000, ss["log_price"], ss["price_source"])
 
 
 def _strict_toggle() -> None:

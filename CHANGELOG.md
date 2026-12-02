@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0
+- India property page: what a plot, flat or house in India earned after costs and Indian capital gains tax,
+  next to the same rupees put into Indian shares, world shares and gold on the same days and sold on the same
+  day, each with its own costs and tax.
+- Indian tax engine for sales from April 2004: holding periods, both Cost Inflation Index series (to 2026-27),
+  the 1 April 2001 (or 1981) value for older assets, section 50C, surcharge with its caps, cess, the equity
+  rules (exempt to March 2018, then 10% and 12.5% above the yearly exemption with the 31 Jan 2018 value), and
+  the Budget 2024 option for property bought before 23 July 2024. Every step is shown.
+- Optional cost estimates (stamp duty and registration, brokerage, legal fees, yearly upkeep), money paid
+  outside the deed (counted as spent, never as a tax cost, and never guessed), improvements, and editable
+  costs for the alternatives (dividends, fund fees, currency conversion each way, gold dealer margins and GST).
+- Break-even sale prices, yearly returns after tax and after inflation, and two charts.
+- New data sources, all free for personal use: OECD (Indian share prices), Kenneth R. French Data Library
+  (world shares), World Bank (gold and inflation) with the RBI's Mumbai gold prices built in, and BIS (rupees
+  per dollar). Added to the source health check, DATA_SOURCES.md and the weekly watch, which now also follows
+  the official Cost Inflation Index page. New tools/probe_india.py.
+- Needs openpyxl: run `pip install -r requirements.txt` after updating.
+
 ## 0.8.0
 - Enterprising tab on Stock analysis: Graham's five Chapter 15 tests (financial condition, five years without a
   loss, a current dividend, earnings above five years ago, price under 120% of net tangible assets), with

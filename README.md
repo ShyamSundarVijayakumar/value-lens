@@ -4,7 +4,9 @@
 
 Is a stock undervalued, fairly valued or overvalued? Value Lens answers with Benjamin Graham's tests from
 *The Intelligent Investor* (revised 1973 edition), applied to today's numbers for US and European companies,
-and runs it across your whole portfolio. Everything runs on your own computer: no account, no tracking, no analytics.
+and runs it across your whole portfolio. It also checks whether a property bought in India did better than the
+same money in shares or gold, after costs and Indian tax. Everything runs on your own computer: no account, no
+tracking, no analytics.
 
 ![Scorecard for a fictional demo company](docs/screenshot-scorecard.png)
 
@@ -41,6 +43,21 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
 - US and European stocks are scored; real estate, bonds, funds and anything without an ISIN are listed but
   not scored, with the reason shown.
 
+**India property**
+- Enter what you paid for a plot, flat or house in India and what you sold it for. Value Lens works out the
+  capital gains tax under the rules of the sale date: holding periods, the Cost Inflation Index (both the 1981
+  and 2001 series), the value on 1 April 2001 for older property, section 50C, surcharge and cess, and the
+  Budget 2024 choice between 12.5% without indexation and 20% with it.
+- The same rupees, on the same days, go into **Indian shares** (a broad index fund), **world shares** (a world
+  index ETF, bought through a bank transfer to dollars) and **gold** (bars or coins in India). Each is sold on
+  your sale date with its own costs and tax, and the page shows what you'd keep, the yearly return after tax
+  and after inflation, and the sale price your property needed to match each one.
+- Don't know the costs? Switch on **Estimate the costs for me**: stamp duty and registration, brokerage, legal
+  fees and yearly upkeep at typical rates. Every fee and assumption can be changed.
+- No sale price yet? It shows what the money would be worth elsewhere and the price the property needs to beat.
+- Every step of the tax is shown, with notes where history matters (for example that Indian residents could
+  only invest abroad freely from 2004, or that gold cost 40-60% more in India than abroad until the early 1990s).
+
 ![Portfolio page with a fictional demo portfolio](docs/screenshot-portfolio.png)
 
 ![Smart search showing Novo Nordisk's US and Copenhagen listings](docs/screenshot-search.png)
@@ -49,7 +66,7 @@ and runs it across your whole portfolio. Everything runs on your own computer: n
 
 ![Watchlist with three fictional companies and a flagged verdict change](docs/screenshot-watchlist.png)
 
-Every page has a **demo mode** with fictional data, so the app works without internet. Light and dark
+The stock pages have a **demo mode** with fictional data, so they work without internet. Light and dark
 themes are in the ⋮ menu at the top right.
 
 ## Run it locally
@@ -97,6 +114,11 @@ Your corrections are saved in `data/isin_tickers.csv`, which Git ignores.
 | Exchange rates | [ECB](https://data.ecb.europa.eu) | Free, official euro reference rates (Source: ECB statistics). |
 | Prices, dividends, splits, ISIN to ticker, recent statements | Yahoo Finance via [yfinance](https://github.com/ranaroussi/yfinance) | Unofficial. Yahoo's data is for personal use, so each user downloads it on their own machine. |
 | Prices in strict-terms mode (optional) | [Tiingo](https://www.tiingo.com) (US), [Alpha Vantage](https://www.alphavantage.co) (Europe) | Official APIs with your own free keys; Yahoo is then never contacted. European prices are month-end, and Alpha Vantage's free key allows 25 requests a day. |
+| Indian share prices (India property) | [OECD](https://data-explorer.oecd.org) | Free, CC BY 4.0. Monthly share price index for India since 1957; dividends are added by assumption. |
+| World share returns (India property) | [Kenneth R. French Data Library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html) | Free. Developed-markets returns with dividends from July 1990; US market returns before that. |
+| Gold prices, Indian inflation (India property) | [World Bank](https://www.worldbank.org/en/research/commodity-markets) | Free, CC BY 4.0. Monthly gold price since 1960, scaled to the RBI's yearly Mumbai prices (built in); consumer prices for India. |
+| Rupees per US dollar (India property) | [BIS](https://data.bis.org/topics/XRU) | Free with the BIS cited as the source. Monthly averages. |
+| Tax rules and Cost Inflation Index (India property) | [Income Tax Department](https://www.incometaxindia.gov.in/w/cost-inflation-index) | Built into the code, with the law's dates and rates. |
 
 For each year and figure the app uses, in order: your own entries, SEC filings, EU annual reports, then
 Yahoo. The Data tab shows where each year came from.
@@ -124,11 +146,14 @@ checks every source's terms page and opens a GitHub issue if one changed, so you
 - Banks and insurers don't report current assets, so the financial-condition test shows "Can't judge".
 - XBRL tags vary between companies. The Data tab lists which tag fed each figure; check anything surprising
   against the 10-K itself.
+- India property: for a resident individual selling from April 2004. It doesn't apply reinvestment exemptions
+  (sections 54, 54EC, 54F), rent, home loans or wealth tax, and assumes your other income already uses your basic
+  exemption limit. Market data is monthly, so results are close, not exact. Ask a chartered accountant before
+  you file.
 
 ## Roadmap
 
 1. Market valuation page: CAPE against each market's own history
-2. India real estate: inflation-adjusted return calculator using CPI-IW
 
 ## Licence
 
