@@ -122,7 +122,7 @@ def test_old_problems_fade_and_overview_lists_every_source():
     health.record("esma", health.FORMAT, "layout")
     assert health.problems(now=time.time() + health.SHOW_FOR_S + 60) == []
     rows = {src.key: status for src, status, _ in health.overview()}
-    assert rows["esma"] == health.FORMAT and rows["ecb"] == "unused" and len(rows) == 8
+    assert rows["esma"] == health.FORMAT and rows["ecb"] == "unused" and len(rows) == 12
 
 
 def test_unreadable_log_is_treated_as_empty():

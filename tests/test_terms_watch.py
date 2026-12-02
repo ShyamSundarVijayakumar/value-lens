@@ -39,7 +39,8 @@ def test_page_text_keeps_only_readable_sentences():
 
 def test_first_run_saves_a_baseline_without_alerting():
     state, alerts = tw.check({}, pages(), today="2026-12-07")
-    assert alerts == [] and set(state) == set(SOURCES)
+    assert alerts == [] and set(state) == {p.key for p in tw.watched()}
+    assert "page:cii" in state and "kenfrench" not in state  # a tax page is followed; a data page isn't
     assert all(v["since"] == "2026-12-07" and len(v["lines"]) == 3 for v in state.values())
     assert "free of charge" not in json.dumps(state)  # only hashes are kept, never the terms themselves
 
@@ -47,7 +48,7 @@ def test_first_run_saves_a_baseline_without_alerting():
 def test_unchanged_pages_stay_quiet_and_scripts_dont_count():
     state, _ = tw.check({}, pages(), today="2026-12-07")
     noisy = PAGE.replace("Date.now()", "Math.random()").replace("8f3a2", "9c1d0")
-    state2, alerts = tw.check(state, pages({u: noisy for u in [s.terms_url for s in SOURCES.values()]}),
+    state2, alerts = tw.check(state, pages({p.url: noisy for p in tw.watched()}),
                               today="2026-12-14")
     assert alerts == [] and state2["sec"]["since"] == "2026-12-07"
 
@@ -88,7 +89,8 @@ def test_main_writes_state_report_and_github_outputs(tmp_path, monkeypatch):
     tw.main(["--state", str(state_file), "--report", str(report_file)])
     assert out.read_text().strip().endswith("alert=true")
     text = report_file.read_text()
-    assert "DATA_SOURCES.md" in text and text.count("lines added") == len(SOURCES)
+    assert "DATA_SOURCES.md" in text and text.count("lines added") == len(tw.watched())
+    assert "add it to CII_2001" in text  # the tax page says what to do
 
 
 @pytest.mark.parametrize("key", list(SOURCES))

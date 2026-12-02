@@ -31,6 +31,7 @@ class Source:
     name: str
     terms_url: str
     used_for: str
+    watch: bool = True  # False: the weekly terms watch skips it (its page changes with every data update)
 
 
 SOURCES: dict[str, Source] = {s.key: s for s in [
@@ -51,6 +52,15 @@ SOURCES: dict[str, Source] = {s.key: s for s in [
            "US prices in strict-terms mode"),
     Source("alphavantage", "Alpha Vantage", "https://www.alphavantage.co/terms_of_service/",
            "European prices in strict-terms mode"),
+    Source("oecd", "OECD", "https://www.oecd.org/en/about/terms-conditions.html",
+           "Indian share prices (India property page)"),
+    Source("bis", "BIS", "https://www.bis.org/terms_statistics.htm",
+           "rupees per US dollar (India property page)"),
+    Source("worldbank", "World Bank", "https://www.worldbank.org/en/about/legal/terms-of-use-for-datasets",
+           "gold prices and Indian inflation (India property page)"),
+    Source("kenfrench", "Kenneth R. French Data Library",
+           "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html",
+           "world stock returns (India property page)", watch=False),
 ]}
 
 _lock = threading.Lock()
