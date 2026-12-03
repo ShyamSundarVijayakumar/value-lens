@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.10.0
+- India property: the tax is now what the sale adds to your whole income tax for the year (tax with the gain
+  minus tax without it), from 2004-05 to 2026-27 in both regimes. So the details you enter all count:
+  - the tax-free limit by year, regime and age (senior citizens 60+, 65+ before 2011-12; 80+ from 2011-12;
+    women from 2005-06 to 2011-12). The part your other income leaves unused comes off a long-term gain, as the
+    law allows;
+  - your real slab rates on a short-term gain, on top of your other income (replaces the single slab-rate box);
+  - the section 87A rebate (88D in 2004-05), never on equity gains under section 112A, and in the new regime
+    from 2025-26 only on tax at slab rates;
+  - surcharge by total income, capped at 15% on capital gains and 25% in the new regime, now also on the tax on
+    your other income when the sale pushes you over a threshold, with marginal relief;
+  - when the law offers two ways (20% with indexation or 12.5% without), the one that's cheaper after all of
+    this.
+- New **Tax regime** and **age** inputs (and "I'm a woman" for 2005-06 to 2011-12 sales). Under Tax details,
+  a short list says how each detail counted for your sale (for example "not used: a long-term gain has its own
+  flat rate", or "15%, the cap for capital gains") and what the other regime would have cost.
+- The tax working shows each step: the unused tax-free limit taken off the gain, the taxable gain and its tax,
+  then rebate, surcharge, cess and the tax the sale causes.
+- Notes for the Income-tax Act, 2025 (from 2026-27) and the disputed new-regime rebate on special-rate gains in
+  2023-24 and 2024-25.
+- The CAPE page is dropped from the roadmap: free sites show CAPE, and no free source may be used in an app
+  for markets other than the US.
+
 ## 0.9.1
 - Verdicts are back for companies whose Yahoo statements no longer include EPS. Yahoo moved to a new
   Morningstar dataset in 2026, and for some companies (Mercedes-Benz and Volkswagen, for example) EPS and

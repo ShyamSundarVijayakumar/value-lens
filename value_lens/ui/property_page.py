@@ -19,7 +19,7 @@ from . import theme as t
 from .shared import _keep, html, show_chart, sources_panel
 
 KINDS = {"Land or plot": C.LAND, "Flat or house": C.HOME}
-SLABS = [0, 5, 10, 15, 20, 30]
+REGIMES = {"New regime": tt.NEW, "Old regime": tt.OLD}
 IMPROVEMENT_COLUMNS = ["Date", "Amount (₹)"]
 
 # (session key, label, Assumptions field, help) for the alternatives' costs, shown in percent.
@@ -82,7 +82,8 @@ def _defaults(default_sold: date) -> None:
     values = {
         "pp_kind": "Land or plot", "pp_bought": date(1990, 3, 15), "pp_price": 100_000, "pp_unrecorded": 0,
         "pp_sold": default_sold, "pp_sale_price": 0, "pp_stamp_value": 0, "pp_estimate": True,
-        "pp_yearly": C.YEARLY_DEFAULT[C.LAND], "pp_other_income": 0, "pp_slab": 30, "pp_value_2001": 0,
+        "pp_yearly": C.YEARLY_DEFAULT[C.LAND], "pp_other_income": 0, "pp_regime": "New regime",
+        "pp_age": 45, "pp_woman": False, "pp_value_2001": 0,
         **{key: 0 for key, _, _ in MANUAL_COSTS},
         **{key: round(getattr(a, attr) * 100, 2) for key, _, attr, _ in ASSUMPTION_FIELDS},
     }
@@ -145,7 +146,13 @@ def _improvements() -> list[tuple[date, float]]:
     return out
 
 
-def _inputs() -> tuple[C.PropertyInput, C.Assumptions]:
+def _person() -> C.Person:
+    ss = st.session_state
+    return C.Person(other_income=float(ss["pp_other_income"]), age=int(ss["pp_age"]),
+                    woman=bool(ss["pp_woman"]), regime=REGIMES.get(ss["pp_regime"], tt.NEW))
+
+
+def _inputs() -> tuple[C.PropertyInput, C.Assumptions, object]:
     ss = st.session_state
     left, mid, right = st.columns(3, gap="large")
     with left:
@@ -199,22 +206,40 @@ def _inputs() -> tuple[C.PropertyInput, C.Assumptions]:
                    "made before 1 April 2001 on a property bought before then are part of its value on that date.")
         improvements = _improvements()
     with st.expander("Tax details"):
+        year = tt.fy(ss["pp_sold"])
         c1, c2, c3 = st.columns(3)
         with c1:
-            _rupees("Your other taxable income in the year of sale (₹)", "pp_other_income",
-                    help="Only used for the surcharge, which applies when your total income including the gain is "
-                         "above ₹50 lakh.", show_words=False)
+            _rupees("Your other taxable income that year (₹)", "pp_other_income",
+                    help="Everything else taxed at slab rates in the financial year of the sale, after deductions: "
+                         "salary or pension, interest, rent and so on. It decides how much of the tax-free limit is "
+                         "left for the gain, the slab rates on a short-term gain, the rebate and the surcharge. "
+                         "Enter 0 if you had none.")
         with c2:
-            st.selectbox("Your income-tax slab rate (%)", SLABS, key="_w_pp_slab", on_change=_keep, args=("pp_slab",),
-                         help="Used only for a short-term gain, for example a property sold within two years.")
+            if year >= tt.NEW_REGIME_FROM:
+                st.radio("Tax regime", list(REGIMES), key="_w_pp_regime", on_change=_keep, args=("pp_regime",),
+                         horizontal=True,
+                         help="The new regime is the default from 2023-24 (optional from 2020-21). It has one "
+                              "tax-free limit for every age (₹4 lakh from 2025-26), and from 2025-26 its rebate "
+                              "doesn't cover capital gains. Enter your other income as taxed in the regime you pick.")
+            else:
+                html(ui.hint("Before 2020-21 there was only one tax regime."))
+            st.number_input("Your age on 31 March that year", min_value=18, max_value=110, step=1, key="_w_pp_age",
+                            on_change=_keep, args=("pp_age",),
+                            help="Senior citizens (60 or more by the end of the financial year; 65 before 2011-12) "
+                                 "and super senior citizens (80 or more, from 2011-12) have a higher tax-free limit "
+                                 "in the old regime. The new regime has the same limit for everyone.")
+            if 2005 <= year <= 2011:
+                st.checkbox("I'm a woman", key="_w_pp_woman", on_change=_keep, args=("pp_woman",),
+                            help="From 2005-06 to 2011-12 women below the senior age had a higher tax-free limit.")
         with c3:
             if ss["pp_bought"] < tt.BASE_2001:
                 _rupees("Market value on 1 April 2001 (₹)", "pp_value_2001",
                         help="For property bought before 1 April 2001, tax can use its value on that date as the cost, "
                              "if higher (a registered valuer's report; from 2020-21 capped at the stamp duty value on "
                              "that date). Leave at 0 to estimate it from your two prices.", show_words=False)
-        st.caption("Assumed: you're a resident individual; your other income already uses your basic exemption "
-                   "limit; you don't claim an exemption for reinvesting (sections 54, 54EC, 54F).")
+        tax_box = st.empty()
+        st.caption("Assumed: you're a resident individual and don't claim an exemption for reinvesting (sections 54, "
+                   "54EC, 54F).")
     with st.expander("Costs of the other investments"):
         cols = st.columns(3)
         for i, (key, label, _, help_text) in enumerate(ASSUMPTION_FIELDS):
@@ -232,10 +257,9 @@ def _inputs() -> tuple[C.PropertyInput, C.Assumptions]:
         kind=KINDS[ss["pp_kind"]], bought=ss["pp_bought"], price=float(ss["pp_price"]), sold=ss["pp_sold"],
         sale_price=float(ss["pp_sale_price"]), unrecorded=float(ss["pp_unrecorded"]), costs=costs,
         improvements=improvements, stamp_value=float(ss["pp_stamp_value"]) or None,
-        value_2001=float(ss["pp_value_2001"]) or None, other_income=float(ss["pp_other_income"]),
-        slab_rate=ss["pp_slab"] / 100)
+        value_2001=float(ss["pp_value_2001"]) or None, person=_person())
     a = C.Assumptions(**{attr: ss[key] / 100 for key, _, attr, _ in ASSUMPTION_FIELDS})
-    return p, a
+    return p, a, tax_box
 
 
 # ---------------------------------------------------------------- results
@@ -304,12 +328,37 @@ def _break_even_tiles(cmp: C.Comparison, p: C.PropertyInput) -> str:
     return ui.tiles(items, columns=max(len(items), 1)) if items else ""
 
 
-def _workings(o: C.Outcome) -> str:
+def _workings(o: C.Outcome, seen: set[str]) -> str:
     if o.tax is None:
         return ""
     lines = [(k, inr(v) if isinstance(v, (int, float)) else str(v)) for k, v in o.tax.lines]
-    notes = ui.callouts(o.tax.notes, "note")
+    fresh = [n for n in o.tax.notes if n not in seen]  # a note shared by every option is shown once
+    seen.update(fresh)
+    notes = ui.callouts(fresh, "note")
     return (f"<p><b>{ui._e(o.name)}</b>: {ui._e(o.tax.method)}.</p>{ui.workings(lines)}{notes}")
+
+
+def _tax_effects(cmp: C.Comparison, p: C.PropertyInput) -> str:
+    """What the tax details did to this sale, and the other regime's tax."""
+    prop = cmp.property
+    if prop is None or prop.tax is None:
+        return ui.hint("Enter the sale price to see how these details change the property's tax. The other "
+                       "investments' tax already uses them.")
+    items = C.explain(prop.tax)
+    year = tt.fy(p.sold)
+    if year >= tt.NEW_REGIME_FROM:
+        other = tt.OLD if p.person.regime == tt.NEW else tt.NEW
+        alt = C.property_tax_in(p, other)
+        if alt is not None:
+            diff = alt.tax - prop.tax.tax
+            name = "old" if other == tt.OLD else "new"
+            if abs(diff) < 1:
+                text = f"The same tax ({inr(alt.tax)})."
+            else:
+                text = (f"{inr(alt.tax)}: {inr(abs(diff))} {'more' if diff > 0 else 'less'}, if your taxable "
+                        "income were the same in that regime.")
+            items.append((f"In the {name} regime", text))
+    return ui.tax_notes(items, "How these details count for this sale")
 
 
 def _coverage(md: S.MarketData) -> list[str]:
@@ -371,9 +420,11 @@ def _results(cmp: C.Comparison, p: C.PropertyInput, md: S.MarketData) -> None:
     html(ui.callouts(cmp.notes, "note"))
 
     with st.expander("How the tax was worked out"):
-        st.caption("Indian capital gains tax for a resident individual, under the rules on the sale date. Surcharge "
-                   "and cess are included; the basic exemption limit and marginal relief aren't.")
-        html("".join(_workings(o) for o in ready))
+        st.caption("Indian capital gains tax for a resident individual, under the rules on the sale date: the tax on "
+                   "your whole income with the sale minus the tax without it, so your tax-free limit, slab rates, "
+                   "rebate, surcharge (with marginal relief) and cess all count.")
+        seen: set[str] = set()
+        html("".join(_workings(o, seen) for o in ready))
     with st.expander("Assumptions and sources"):
         a_lines = [f"- {line}" for line in _coverage(md)]
         st.markdown("\n".join(a_lines))
@@ -410,12 +461,13 @@ def render() -> None:
     last = latest_month(md)
     default_sold = min(date(last.year, last.month, 15), date.today()) if last is not None else date.today()
     _defaults(default_sold)
-    p, a = _inputs()
+    p, a, tax_box = _inputs()
     try:
         cmp = C.compare(p, md, a)
     except C.InputError as exc:
         html(ui.callouts([str(exc)], "warn"))
         html(ui.PROPERTY_FOOTER)
         return
+    tax_box.html(_tax_effects(cmp, p))
     _results(cmp, p, md)
     html(ui.PROPERTY_FOOTER)
