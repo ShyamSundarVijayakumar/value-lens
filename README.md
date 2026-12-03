@@ -155,9 +155,6 @@ checks every source's terms page and opens a GitHub issue if one changed, so you
   exemption limit. Market data is monthly, so results are close, not exact. Ask a chartered accountant before
   you file.
 
-## Roadmap
-
-1. Market valuation page: CAPE against each market's own history
 
 ## Licence
 
