@@ -20,7 +20,8 @@ import pandas as pd
 
 from . import series as S
 from . import tax_tables as tt
-from .tax import Lot, TaxResult, lots_tax, property_tax
+from .income_tax import Person
+from .tax import Lot, TaxResult, explain, lots_tax, property_tax  # noqa: F401  (explain: used by the page)
 
 LAND, HOME = "land", "home"
 
@@ -97,8 +98,7 @@ class PropertyInput:
     improvements: list[tuple[date, float]] = field(default_factory=list)
     stamp_value: float | None = None  # government value on the sale date (section 50C)
     value_2001: float | None = None  # market value on 1 April 2001, if known
-    other_income: float = 0.0  # your other taxable income in the year of sale (for surcharge)
-    slab_rate: float = 0.30  # your income-tax slab rate (for short-term gains)
+    person: Person = field(default_factory=Person)  # your other income, age and tax regime in the year of sale
 
 
 @dataclass
@@ -239,7 +239,7 @@ def _property_outcome(p: PropertyInput, sale_price: float, flows: list[Flow],
     tax = property_tax(p.bought, p.sold, cost=p.price + p.costs.buying, sale_price=sale_price,
                        sale_costs=p.costs.selling, improvements=improvements, stamp_value=p.stamp_value or None,
                        value_2001=value_2001 if p.bought < tt.BASE_2001 else None, value_1981=value_1981,
-                       other_income=p.other_income, slab_rate=p.slab_rate)
+                       person=p.person)
     worth = sale_price - p.costs.selling
     kept = worth - tax.tax
     out = Outcome("property", "Your property", money_in=-sum(f.amount for f in flows), worth=worth, tax=tax,
@@ -359,8 +359,7 @@ def markets(md: S.MarketData, a: Assumptions) -> tuple[list[Market], dict[str, s
     return found, missing, facts
 
 
-def simulate(m: Market, flows: list[Flow], sold: date, other_income: float, slab_rate: float,
-             with_path: bool = False) -> Outcome:
+def simulate(m: Market, flows: list[Flow], sold: date, person: Person, with_path: bool = False) -> Outcome:
     out = Outcome(m.key, m.name, money_in=-sum(f.amount for f in flows))
     days = [f.day for f in flows] + [sold]
     gap = next((d for d in days if m.price(d) is None), None)
@@ -386,7 +385,7 @@ def simulate(m: Market, flows: list[Flow], sold: date, other_income: float, slab
         if m.kind == tt.EQUITY and f.day <= tt.GRANDFATHER_DAY:
             lot.fmv_jan2018 = m.market_value(tt.GRANDFATHER_DAY, units)
         lots.append(lot)
-    out.tax = lots_tax(m.kind, lots, sold, other_income=other_income, slab_rate=slab_rate)
+    out.tax = lots_tax(m.kind, lots, sold, person)
     out.worth = sum(lot.proceeds for lot in lots)
     out.kept = out.worth - out.tax.tax
     out.annual = xirr([(f.day, f.amount) for f in flows] + [(sold, out.kept)])
@@ -406,7 +405,7 @@ def break_even(p: PropertyInput, m: Market) -> tuple[float | None, Outcome | Non
     """The sale price at which the property would have left you as much as `m`, and m's outcome at that price."""
     def gap(s: float) -> tuple[float, Outcome]:
         flows = property_flows(p, s)
-        alt = simulate(m, flows, p.sold, p.other_income, p.slab_rate)
+        alt = simulate(m, flows, p.sold, p.person)
         if not alt.available:
             raise LookupError
         return _property_outcome(p, s, flows)[0].kept - alt.kept, alt
@@ -466,7 +465,7 @@ def compare(p: PropertyInput, md: S.MarketData, a: Assumptions | None = None) ->
     found, missing, facts = markets(md, a)
     alts: list[Outcome] = []
     for m in found:
-        out = simulate(m, flows, p.sold, p.other_income, p.slab_rate, with_path=True)
+        out = simulate(m, flows, p.sold, p.person, with_path=True)
         out.break_even = break_even(p, m)[0] if out.available else None
         alts.append(out)
     names = {"india": IndianFund.name, "world": WorldFund.name, "gold": Gold.name}
@@ -511,3 +510,11 @@ def _notes(p: PropertyInput, found: list[Market], facts: dict) -> list[str]:
 
 def with_costs(p: PropertyInput, costs: PropertyCosts) -> PropertyInput:
     return replace(p, costs=costs)
+
+
+def property_tax_in(p: PropertyInput, regime: str) -> TaxResult | None:
+    """The property's tax with the other regime, the rest unchanged (None without a sale price)."""
+    if p.sale_price <= 0:
+        return None
+    q = replace(p, person=replace(p.person, regime=regime))
+    return _property_outcome(q, p.sale_price, property_flows(q, p.sale_price))[0].tax

@@ -81,3 +81,29 @@ def test_bad_dates_give_a_clear_message(page):
     page.date_input(key="_w_pp_sold").set_value(date(2024, 6, 1)).run()
     assert not page.exception
     assert "The sale date must come after the purchase date." in page_html(page)
+
+
+def test_tax_details_explain_what_counts_and_change_the_tax(page):
+    page.run()
+    assert "Enter the sale price to see how these details change" in page_html(page)
+    page.number_input(key="_w_pp_sale_price").set_value(500_000).run()
+    page.radio(key="_w_pp_regime").set_value("Old regime").run()
+    page.number_input(key="_w_pp_age").set_value(65).run()
+    assert not page.exception
+    text = page_html(page)
+    assert "How these details count for this sale" in text
+    assert "for a senior citizen in the old regime" in text and "In the new regime" in text
+    senior = page.session_state["pp_age"]
+    assert senior == 65
+    # A big other income uses up the tax-free limit, so the property pays more tax.
+    page.number_input(key="_w_pp_other_income").set_value(2_000_000).run()
+    assert "uses all of it" in page_html(page)
+
+
+def test_old_sales_hide_the_regime_and_ask_about_women_when_it_mattered(page):
+    page.run()
+    page.date_input(key="_w_pp_sold").set_value(date(2009, 6, 1)).run()
+    assert not page.exception
+    assert not [r for r in page.radio if r.key == "_w_pp_regime"]
+    assert [c for c in page.checkbox if c.key == "_w_pp_woman"]
+    assert "Before 2020-21 there was only one tax regime." in page_html(page)

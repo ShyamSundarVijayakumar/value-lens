@@ -5,7 +5,11 @@ from datetime import date
 import pytest
 
 from value_lens.india import tax_tables as tt
+from value_lens.india.income_tax import Person
 from value_lens.india.tax import Lot, lots_tax, property_tax
+
+# Other income above the tax-free limit, too high for the rebate and too low for surcharge: the gain alone decides.
+PAYS = Person(other_income=600_000, regime=tt.OLD)
 
 
 def test_cii_tables_match_the_official_figures():
@@ -34,19 +38,24 @@ def test_financial_year_and_holding_periods():
 
 def test_surcharge_and_cess_by_year():
     assert tt.cess_rate(2005) == 0.02 and tt.cess_rate(2010) == 0.03 and tt.cess_rate(2020) == 0.04
-    assert tt.surcharge_rate(2006, 2e6, True) == 0.10  # above Rs 10 lakh, 2005-06 to 2008-09
-    assert tt.surcharge_rate(2010, 5e7, True) == 0.0  # none for individuals 2009-10 to 2012-13
-    assert tt.surcharge_rate(2015, 2e7, True) == 0.12 and tt.surcharge_rate(2016, 2e7, True) == 0.15
-    assert tt.surcharge_rate(2018, 6e6, True) == 0.10
-    assert tt.surcharge_rate(2020, 3e7, True) == 0.25  # section 112 not capped before 2022-23
-    assert tt.surcharge_rate(2020, 3e7, True, equity=True) == 0.15  # 111A/112A capped from 2019-20
-    assert tt.surcharge_rate(2023, 6e7, True) == 0.15  # all capital gains capped from 2022-23
-    assert tt.surcharge_rate(2023, 6e7, False) == 0.37  # slab income isn't
+
+    def rate(year, income, regime=tt.OLD):
+        return tt.tier_rate(tt.surcharge_tiers(year, regime), income)
+
+    assert rate(2004, 9e5) == 0.10  # above Rs 8.5 lakh in 2004-05
+    assert rate(2006, 2e6) == 0.10  # above Rs 10 lakh, 2005-06 to 2008-09
+    assert rate(2010, 5e7) == 0.0  # none for individuals 2009-10 to 2012-13
+    assert rate(2015, 2e7) == 0.12 and rate(2016, 2e7) == 0.15
+    assert rate(2018, 6e6) == 0.10 and rate(2020, 6e7) == 0.37
+    assert rate(2023, 6e7, tt.NEW) == 0.25  # the new regime stops at 25% from 2023-24
+    assert tt.capped_sections(2018) == set() and tt.capped_sections(2020) == {"111A", "112A"}
+    assert tt.capped_sections(2022) == {"111A", "112", "112A"}
 
 
 def test_property_20_percent_with_indexation():
     # Bought Jun 2005 for Rs 10 lakh (with costs), sold Jun 2020 for 50 lakh with Rs 50,000 brokerage.
-    r = property_tax(date(2005, 6, 1), date(2020, 6, 15), cost=1_000_000, sale_price=5_000_000, sale_costs=50_000)
+    r = property_tax(date(2005, 6, 1), date(2020, 6, 15), cost=1_000_000, sale_price=5_000_000, sale_costs=50_000,
+                     person=PAYS)
     indexed_cost = 1_000_000 * 301 / 117
     assert r.term == "long-term" and r.method == "20% of the gain after indexation"
     assert r.base_tax == pytest.approx(0.20 * (4_950_000 - indexed_cost))
@@ -56,7 +65,8 @@ def test_property_20_percent_with_indexation():
 
 def test_property_after_budget_2024_pays_the_lower_of_two():
     # Same property sold in Aug 2024: 20% indexed (3,69,487) beats 12.5% plain (4,93,750).
-    r = property_tax(date(2005, 6, 1), date(2024, 8, 15), cost=1_000_000, sale_price=5_000_000, sale_costs=50_000)
+    r = property_tax(date(2005, 6, 1), date(2024, 8, 15), cost=1_000_000, sale_price=5_000_000, sale_costs=50_000,
+                     person=PAYS)
     assert r.base_tax == pytest.approx(0.20 * (4_950_000 - 1_000_000 * 363 / 117))
     assert "lower than 12.5%" in r.method
     assert r.tax == pytest.approx(384_266.67, abs=0.01)
@@ -70,7 +80,7 @@ def test_property_after_budget_2024_pays_the_lower_of_two():
 
 def test_property_bought_before_2001_uses_its_2001_value():
     r = property_tax(date(1990, 3, 1), date(2020, 6, 1), cost=100_000, sale_price=5_000_000, sale_costs=50_000,
-                     value_2001=300_000)
+                     value_2001=300_000, person=PAYS)
     assert r.base_tax == pytest.approx(0.20 * (4_950_000 - 300_000 * 301 / 100))
     assert r.tax == pytest.approx(841_776.0)
     # A 2001 value below the price paid: the price paid is used, still indexed from 2001-02.
@@ -79,15 +89,18 @@ def test_property_bought_before_2001_uses_its_2001_value():
 
 
 def test_property_sold_before_april_2017_uses_the_1981_series():
-    r = property_tax(date(1980, 3, 1), date(2010, 6, 1), cost=50_000, sale_price=2_000_000, value_1981=60_000)
+    r = property_tax(date(1980, 3, 1), date(2010, 6, 1), cost=50_000, sale_price=2_000_000, value_1981=60_000,
+                     person=PAYS)
     assert r.base_tax == pytest.approx(0.20 * (2_000_000 - 60_000 * 711 / 100))
     assert r.surcharge == 0 and r.cess == pytest.approx(0.03 * r.base_tax)
     assert r.tax == pytest.approx(324_120.40)
 
 
 def test_property_short_term_surcharge_50c_and_improvements():
-    st = property_tax(date(2019, 1, 1), date(2020, 6, 1), cost=4_000_000, sale_price=5_000_000, slab_rate=0.30)
-    assert st.term == "short-term" and st.base_tax == pytest.approx(300_000)
+    # Short-term: the gain sits on top of Rs 10 lakh of other income, all of it in the 30% band.
+    st = property_tax(date(2019, 1, 1), date(2020, 6, 1), cost=4_000_000, sale_price=5_000_000,
+                      person=Person(other_income=1_000_000, regime=tt.OLD))
+    assert st.term == "short-term" and st.base_tax == pytest.approx(300_000) and st.slab_gain == 1_000_000
     # Section 50C: a stamp duty value more than 10% above the price replaces it (from 2020-21).
     r = property_tax(date(2010, 1, 1), date(2021, 6, 1), cost=1_000_000, sale_price=5_000_000, stamp_value=5_400_000)
     assert r.lines[0][1] == 5_000_000  # within 10%: the price stands
@@ -100,14 +113,16 @@ def test_property_short_term_surcharge_50c_and_improvements():
     assert r.base_tax == pytest.approx(0.20 * expected)
     assert any("aren't counted separately" in n for n in r.notes)
     # A big gain: 15% surcharge above Rs 1 crore of total income in 2023-24.
-    big = property_tax(date(2005, 6, 1), date(2023, 6, 1), cost=1_000_000, sale_price=30_000_000)
-    assert big.surcharge == pytest.approx(0.15 * big.base_tax)
+    # It also brings surcharge onto the Rs 32,500 tax on the other Rs 6 lakh.
+    big = property_tax(date(2005, 6, 1), date(2023, 6, 1), cost=1_000_000, sale_price=30_000_000, person=PAYS)
+    assert big.with_sale.surcharge_rate_gains == 0.15
+    assert big.surcharge == pytest.approx(0.15 * (big.base_tax + 32_500))
 
 
 def test_gold_and_foreign_fund_rules():
     lots = [Lot(date(2010, 5, 1), 100_000, 400_000), Lot(date(2019, 5, 1), 10_000, 12_000)]
     # Sold Jun 2020: the 2019 lot is short-term (36 months for gold before Budget 2024).
-    r = lots_tax(tt.GOLD, lots, date(2020, 6, 1), slab_rate=0.30)
+    r = lots_tax(tt.GOLD, lots, date(2020, 6, 1), Person(other_income=1_000_000, regime=tt.OLD))
     assert r.term == "both"
     assert r.base_tax == pytest.approx(0.20 * (400_000 - 100_000 * 301 / 167) + 0.30 * 2_000)
     # After Budget 2024: 12.5% without indexation, 24 months.

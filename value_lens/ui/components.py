@@ -193,6 +193,12 @@ h1, h2, h3 {{ letter-spacing: -0.01em; }}
   font-variant-numeric: tabular-nums; }}
 .gl-costs span:nth-child(odd) {{ color: color-mix(in srgb, currentColor 70%, transparent); }}
 .gl-costs span:nth-child(even) {{ text-align: right; }}
+.gl-taxnotes {{ display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 0.86rem;
+  line-height: 1.45; margin: 6px 0 10px 0; padding: 0 !important; max-width: 92ch; }}
+.gl-taxnotes dt {{ font-weight: 600; margin: 0; padding: 0; }}
+.gl-taxnotes dd {{ margin: 0; color: color-mix(in srgb, currentColor 78%, transparent); }}
+@media (max-width: 640px) {{ .gl-taxnotes {{ grid-template-columns: 1fr; gap: 2px; }}
+  .gl-taxnotes dd {{ margin-bottom: 6px; }} }}
 .gl-work {{ width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; margin: 6px 0 4px 0; }}
 .gl-work td {{ padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent); }}
 .gl-work td:last-child {{ text-align: right; padding-left: 16px; white-space: nowrap; }}
@@ -554,6 +560,15 @@ def headline(big: str, sub: str) -> str:
 def cost_list(items: list[tuple[str, str]]) -> str:
     cells = "".join(f"<span>{_e(k)}</span><span>{_e(v)}</span>" for k, v in items)
     return f'<div class="gl-costs">{cells}</div>'
+
+
+def tax_notes(items: list[tuple[str, str]], title: str = "") -> str:
+    """Short topic / sentence pairs: what each tax detail did to this sale."""
+    if not items:
+        return ""
+    head = f'<div class="gl-hint" style="margin:4px 0 2px 0">{_e(title)}</div>' if title else ""
+    cells = "".join(f"<dt>{_e(k)}</dt><dd>{_e(v)}</dd>" for k, v in items)
+    return f'{head}<dl class="gl-taxnotes">{cells}</dl>'
 
 
 RESULT_COLUMNS = ["Money in", "Worth when sold", "Tax", "You keep", "Profit after tax",

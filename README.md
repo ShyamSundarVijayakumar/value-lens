@@ -46,8 +46,12 @@ tracking, no analytics.
 **India property**
 - Enter what you paid for a plot, flat or house in India and what you sold it for. Value Lens works out the
   capital gains tax under the rules of the sale date: holding periods, the Cost Inflation Index (both the 1981
-  and 2001 series), the value on 1 April 2001 for older property, section 50C, surcharge and cess, and the
-  Budget 2024 choice between 12.5% without indexation and 20% with it.
+  and 2001 series), the value on 1 April 2001 for older property, section 50C, and the Budget 2024 choice
+  between 12.5% without indexation and 20% with it.
+- The tax is what the sale adds to your whole income tax for that year, so your **other income, age and tax
+  regime** count: the unused part of your tax-free limit (higher for senior citizens in the old regime), slab
+  rates on a short-term gain, the section 87A rebate, surcharge with marginal relief, and cess. Under **Tax
+  details** the page says how each of them counted for your sale, and what the other regime would have cost.
 - The same rupees, on the same days, go into **Indian shares** (a broad index fund), **world shares** (a world
   index ETF, bought through a bank transfer to dollars) and **gold** (bars or coins in India). Each is sold on
   your sale date with its own costs and tax, and the page shows what you'd keep, the yearly return after tax
@@ -118,7 +122,7 @@ Your corrections are saved in `data/isin_tickers.csv`, which Git ignores.
 | World share returns (India property) | [Kenneth R. French Data Library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html) | Free. Developed-markets returns with dividends from July 1990; US market returns before that. |
 | Gold prices, Indian inflation (India property) | [World Bank](https://www.worldbank.org/en/research/commodity-markets) | Free, CC BY 4.0. Monthly gold price since 1960, scaled to the RBI's yearly Mumbai prices (built in); consumer prices for India. |
 | Rupees per US dollar (India property) | [BIS](https://data.bis.org/topics/XRU) | Free with the BIS cited as the source. Monthly averages. |
-| Tax rules and Cost Inflation Index (India property) | [Income Tax Department](https://www.incometaxindia.gov.in/w/cost-inflation-index) | Built into the code, with the law's dates and rates. |
+| Tax rules, rates and Cost Inflation Index (India property) | [Income Tax Department](https://www.incometaxindia.gov.in/w/cost-inflation-index) and the Finance Acts | Built into the code, with the law's dates, slabs and rates from 2004-05. |
 
 For each year and figure the app uses, in order: your own entries, SEC filings, EU annual reports, then
 Yahoo. The Data tab shows where each year came from.
@@ -151,10 +155,10 @@ checks every source's terms page and opens a GitHub issue if one changed, so you
 - XBRL tags vary between companies. The Data tab lists which tag fed each figure; check anything surprising
   against the 10-K itself.
 - India property: for a resident individual selling from April 2004. It doesn't apply reinvestment exemptions
-  (sections 54, 54EC, 54F), rent, home loans or wealth tax, and assumes your other income already uses your basic
-  exemption limit. Market data is monthly, so results are close, not exact. Ask a chartered accountant before
+  (sections 54, 54EC, 54F), rent, home loans, losses from other years or wealth tax, and takes your other income
+  as you enter it (after deductions). Market data is monthly, so results are close, not exact. Ask a chartered
+  accountant before
   you file.
-
 
 ## Licence
 
