@@ -132,13 +132,13 @@
    "c3ed09332aba",
    "7583299d5ecd"
   ],
-  "checked": "2026-12-07",
+  "checked": "2026-12-14",
   "failures": 0,
   "since": "2026-12-01"
  },
  "yahoo": {
   "url": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html",
-  "sha256": "3d6f5f3a9d8e881d546823443b102ec9cf5be66635f037eb2ead83ba9d891b35",
+  "sha256": "a3d610032ae31378e13cad8fb66ffaee6de9f7ba7397daf46274e55c29612e41",
   "lines": [
    "931d0d305889",
    "931d0d305889",
@@ -332,13 +332,13 @@
    "29ef82127f54",
    "9e13385d65ab",
    "98bfe1e13482",
-   "a491d7573325",
+   "f02c568729d0",
    "8a26478a0ec5",
    "fdc93bff23b7",
    "b02bf1857ba7",
    "1486fe117bfd",
    "6944ddca1d95",
-   "a74d4133c7fe",
+   "6a12fb7883be",
    "669eaa09582e",
    "c248eac178c2",
    "b02bf1857ba7",
@@ -409,16 +409,27 @@
    "e9348f3bd0dc",
    "fb969c956047",
    "939e395d8ca6",
-   "0ddf330bfe76",
+   "d9b821d24664",
+   "756d39ee6c26",
+   "ace866153a7b",
+   "dc7621325dd5",
+   "c29fe584bfcc",
+   "83bb41261ac0",
+   "2cb48ab34d8d",
+   "7b95b958723e",
+   "f68f1d8a6552",
+   "d266faeb1c8a",
+   "f969cd8db3da",
+   "fb7b85a9f2f5",
    "5d789fffca04"
   ],
-  "checked": "2026-12-07",
+  "checked": "2026-12-14",
   "failures": 0,
-  "since": "2026-12-01"
+  "since": "2026-12-14"
  },
  "gleif": {
   "url": "https://www.gleif.org/en/meta/lei-data-terms-of-use",
-  "sha256": "a005a9f3a4da5bfaab24993e6dd95e57f216679b29878cc7068340a4bec9cdb0",
+  "sha256": "9ff201baa4c0c2d6799c4cc6138bb60d8a40101f726cc1f263ddec57ba76f79e",
   "lines": [
    "d14583f4c96f",
    "ac70205b795b",
@@ -473,6 +484,7 @@
    "c5effede218c",
    "0e72f1caa33b",
    "4a6a37c2519a",
+   "1a0b0c0c5972",
    "adfec72c12b1",
    "e78d17f8e409",
    "24644c12da1e",
@@ -540,6 +552,7 @@
    "c5effede218c",
    "0e72f1caa33b",
    "4a6a37c2519a",
+   "1a0b0c0c5972",
    "adfec72c12b1",
    "e78d17f8e409",
    "24644c12da1e",
@@ -559,6 +572,7 @@
    "c034398a4be8",
    "4d778816f877",
    "35cbe2f1804e",
+   "3af1897d77b1",
    "22ca0844f722",
    "563e9c202d7e",
    "63ec3ebd92cd",
@@ -619,9 +633,9 @@
    "63ec3ebd92cd",
    "97f25a28f5a4"
   ],
-  "checked": "2026-12-07",
+  "checked": "2026-12-14",
   "failures": 0,
-  "since": "2026-12-07"
+  "since": "2026-12-14"
  },
  "esma": {
   "url": "https://registers.esma.europa.eu/publication/legalNoticePage",
@@ -683,7 +697,7 @@
    "543b4e756730",
    "25358020ce2b"
   ],
-  "checked": "2026-12-07",
+  "checked": "2026-12-14",
   "failures": 0,
   "since": "2026-12-01"
  },
@@ -768,13 +782,13 @@
    "64d3eefd2ce4",
    "29567c039100"
   ],
-  "checked": "2026-12-07",
+  "checked": "2026-12-14",
   "failures": 0,
   "since": "2026-12-01"
  },
  "ecb": {
   "url": "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
-  "sha256": "87b73ff8847b5264b831150ce89b12948102edfa479e58c05b8e488aecf0f7ca",
+  "sha256": "3d9b08a1aaf8cbcf9d27cc6dd047690273e90a0a752a73891057d6fc3c13e867",
   "lines": [
    "6c330ad08872",
    "812b95214e08",
@@ -848,13 +862,15 @@
    "87767ad0ea88",
    "432f0ca718d2",
    "50d8d42e6e41",
-   "e27d78731e8a",
+   "308da388f2df",
+   "a51e02224d34",
    "990ac1be4306",
    "18e5beaff3bd",
    "c8b60df843b3",
    "bf4612d8eff9",
    "6746255e7400",
    "55b2fd0bc6f8",
+   "2dd6e0f8db37",
    "308da388f2df",
    "1b4fabb95b7b",
    "3ff455865d21",
@@ -967,12 +983,12 @@
    "616db40fcf07",
    "fc4181871f78"
   ],
-  "checked": "2026-12-07",
+  "checked": "2026-12-14",
   "failures": 0,
-  "since": "2026-12-01"
+  "since": "2026-12-14"
  },
  "tiingo": {
-  "failures": 1,
+  "failures": 2,
   "last_error": "HTTPError: 404 Client Error: Not Found for url: https://www.tiingo.com/about/terms"
  },
  "alphavantage": {
@@ -1079,16 +1095,16 @@
    "9bfc261667f2",
    "8819c93f718a"
   ],
-  "checked": "2026-12-07",
+  "checked": "2026-12-14",
   "failures": 0,
   "since": "2026-12-07"
  },
  "oecd": {
-  "failures": 1,
+  "failures": 2,
   "last_error": "HTTPError: 403 Client Error: Forbidden for url: https://www.oecd.org/en/about/terms-conditions.html"
  },
  "bis": {
-  "failures": 1,
+  "failures": 2,
   "last_error": "HTTPError: 403 Client Error: Forbidden for url: https://www.bis.org/about/legal/permitted-use-statistics"
  },
  "worldbank": {
@@ -1186,12 +1202,12 @@
    "5978c6f96063",
    "e88e209e0d12"
   ],
-  "checked": "2026-12-07",
+  "checked": "2026-12-14",
   "failures": 0,
   "since": "2026-12-07"
  },
  "page:cii": {
-  "failures": 1,
+  "failures": 2,
   "last_error": "HTTPError: 403 Client Error: Forbidden for url: https://www.incometaxindia.gov.in/w/cost-inflation-index"
  }
 }
