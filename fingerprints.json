@@ -132,7 +132,7 @@
    "c3ed09332aba",
    "7583299d5ecd"
   ],
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "failures": 0,
   "since": "2026-12-01"
  },
@@ -423,7 +423,7 @@
    "fb7b85a9f2f5",
    "5d789fffca04"
   ],
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "failures": 0,
   "since": "2026-12-14"
  },
@@ -633,7 +633,7 @@
    "63ec3ebd92cd",
    "97f25a28f5a4"
   ],
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "failures": 0,
   "since": "2026-12-14"
  },
@@ -697,7 +697,7 @@
    "543b4e756730",
    "25358020ce2b"
   ],
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "failures": 0,
   "since": "2026-12-01"
  },
@@ -782,13 +782,13 @@
    "64d3eefd2ce4",
    "29567c039100"
   ],
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "failures": 0,
   "since": "2026-12-01"
  },
  "ecb": {
   "url": "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html",
-  "sha256": "a915442f39605891dab676063e41fa0a9166d49d1392b3a2799ca8a0458dc359",
+  "sha256": "504aef26c838b05f8cfac217be2809977fc640586cc003663547705636ddcb2e",
   "lines": [
    "6c330ad08872",
    "812b95214e08",
@@ -846,7 +846,7 @@
    "e1f5bef66457",
    "d02c7a052878",
    "d9496bd92c89",
-   "7a640b657c52",
+   "68ea6eef2c02",
    "ef3ba2ea55a0",
    "1400e338cca4",
    "66792050968f",
@@ -983,12 +983,12 @@
    "616db40fcf07",
    "fc4181871f78"
   ],
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "failures": 0,
-  "since": "2026-12-21"
+  "since": "2026-12-28"
  },
  "tiingo": {
-  "failures": 3,
+  "failures": 4,
   "last_error": "HTTPError: 404 Client Error: Not Found for url: https://www.tiingo.com/about/terms"
  },
  "alphavantage": {
@@ -1095,16 +1095,16 @@
    "9bfc261667f2",
    "8819c93f718a"
   ],
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "failures": 0,
   "since": "2026-12-07"
  },
  "oecd": {
-  "failures": 3,
+  "failures": 4,
   "last_error": "HTTPError: 403 Client Error: Forbidden for url: https://www.oecd.org/en/about/terms-conditions.html"
  },
  "bis": {
-  "failures": 3,
+  "failures": 4,
   "last_error": "HTTPError: 403 Client Error: Forbidden for url: https://www.bis.org/about/legal/permitted-use-statistics"
  },
  "worldbank": {
@@ -1202,12 +1202,12 @@
    "5978c6f96063",
    "e88e209e0d12"
   ],
-  "checked": "2026-12-21",
+  "checked": "2026-12-28",
   "failures": 0,
   "since": "2026-12-07"
  },
  "page:cii": {
-  "failures": 3,
+  "failures": 4,
   "last_error": "HTTPError: 403 Client Error: Forbidden for url: https://www.incometaxindia.gov.in/w/cost-inflation-index"
  }
 }
